@@ -19,6 +19,13 @@ log = logging.getLogger(__name__)
 CACHE = Path.home() / ".cache" / "image-studio"
 
 _RELEASE = "https://github.com/danielgatis/rembg/releases/download/v0.0.0"
+_RF_DETR = (
+    "https://huggingface.co/PierreMarieCurie/rf-detr-onnx/resolve/94f91976449c187be38e649863e3dadecc312437"
+)
+_OPENCV_ZOO = (
+    "https://media.githubusercontent.com/media/opencv/opencv_zoo/26cc381e4d2594bb9f47a26eb8fd96c94a13660d/models"
+)
+
 # The checksum pins the exact file.
 MODELS = {
     "isnet": {
@@ -29,6 +36,21 @@ MODELS = {
     "birefnet-lite": {
         "url": f"{_RELEASE}/BiRefNet-general-bb_swin_v1_tiny-epoch_232.onnx",
         "sha256": "5600024376f572a557870a5eb0afb1e5961636bef4e1e22132025467d0f03333",
+        "licence": "MIT",
+    },
+    "rf-detr-nano": {
+        "url": f"{_RF_DETR}/rf-detr-nano.onnx",
+        "sha256": "3fcbba0f68bad4939fdf1c38f432783b95691e2869af3be369780aa5be67abb2",
+        "licence": "Apache-2.0",
+    },
+    "rf-detr-large": {
+        "url": f"{_RF_DETR}/rf-detr-large-2026.onnx",
+        "sha256": "a6ed7ddbec25bf448f72fe545b32c3c133ad6972fc4c106156b58522ffa83a9a",
+        "licence": "Apache-2.0",
+    },
+    "yunet": {
+        "url": f"{_OPENCV_ZOO}/face_detection_yunet/face_detection_yunet_2026may.onnx",
+        "sha256": "ebafce4e3c118d6554634be5c27ab333b4c047a9a8c3faf1d7cf93101c22f0f0",
         "licence": "MIT",
     },
 }

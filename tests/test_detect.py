@@ -1,0 +1,86 @@
+import importlib
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+from PIL import Image
+
+import image_studio as ims
+
+detection = importlib.import_module("image_studio.detect")  # the package exports a function of the same name
+
+
+def fake_model(monkeypatch, run, shape=(1, 3, 100, 100), outputs=()):
+    fake = SimpleNamespace(
+        get_inputs=lambda: [SimpleNamespace(name="input", shape=shape)],
+        get_outputs=lambda: [SimpleNamespace(name=name) for name in outputs],
+        run=lambda names, inputs: run(inputs["input"]),
+    )
+    monkeypatch.setattr(detection, "session", lambda name: fake)
+
+
+@pytest.fixture
+def objects(monkeypatch):
+    """A dog at 0.73, a person at 0.95, a car at 0.27, and a class number COCO never used."""
+    logits = np.full((4, 91), -20.0)
+    for row, (number, logit) in enumerate([(18, 1), (1, 3), (3, -1), (12, 5)]):
+        logits[row, number] = logit
+    boxes = np.array([[0.5, 0.5, 0.2, 0.4], [0.1, 0.5, 0.4, 1], [0.5, 0.5, 0.1, 0.1], [0.5, 0.5, 0.1, 0.1]])
+    fake_model(monkeypatch, lambda pixels: [boxes[None], logits[None]])
+
+
+def test_detect_scales_boxes_to_the_image_and_sorts_by_score(objects):
+    found = ims.detect(Image.new("RGB", (600, 400)))
+    assert found.labels == ["person", "dog"]
+    assert found.scores.round(2).tolist() == [0.95, 0.73]
+    assert found.boxes.round().tolist() == [[0, 0, 180, 400], [240, 120, 360, 280]]  # the person is cut at the edge
+
+
+def test_detect_filters(objects):
+    image = Image.new("RGB", (60, 40))
+    assert ims.detect(image, classes="dog").labels == ["dog"]
+    assert ims.detect(image, classes=["dog", "car"], min_score=0.2).labels == ["dog", "car"]
+    nothing = ims.detect(image, min_score=0.99)
+    assert (nothing.boxes.shape, nothing.scores.shape, nothing.labels) == ((0, 4), (0,), [])
+
+
+@pytest.mark.parametrize("arguments", [{"classes": "dgo"}, {"classes": ["dog", ""]}, {"quality": "huge"}])
+def test_detect_rejects_unknown_names(arguments):
+    with pytest.raises(ValueError):
+        ims.detect(Image.new("RGB", (60, 40)), **arguments)
+
+
+def test_coco_class_numbers():
+    names = dict(enumerate(detection._CLASSES))
+    assert len(names) == 91 and sum(map(bool, names.values())) == 80
+    assert (names[1], names[13], names[27], names[44], names[67], names[90]) == (
+        "person", "stop sign", "backpack", "bottle", "dining table", "toothbrush")
+
+
+def test_faces_are_found_once_and_in_the_right_place(monkeypatch):
+    """The stand-in model sees a face wherever a cell of its input is pure red."""
+    def run(pixels):
+        outputs = []
+        for stride in (8, 16, 32):
+            blue, green, red = pixels[0, :, stride // 2::stride, stride // 2::stride]
+            hit = ((red == 255) & (green == 0) & (blue == 0)).astype(np.float32).reshape(1, -1, 1)
+            hit = hit if stride == 32 else hit * 0
+            offset = np.zeros((1, hit.size, 4), np.float32) + [0.5, 0.5, 0, 0]  # a box as large as the cell
+            outputs += [hit, hit, offset]
+        return outputs
+
+    fake_model(monkeypatch, run, outputs=[f"{n}_{s}" for s in (8, 16, 32) for n in ("cls", "obj", "bbox")])
+    image = np.zeros((700, 1280, 3), np.uint8)
+    image[128:192, 640:704, 0] = 255
+
+    found = ims.detect_faces(image)
+
+    small = found.boxes[(found.boxes[:, 2] - found.boxes[:, 0]).argmax()]
+    assert small.tolist() == [640, 128, 704, 192] and set(found.labels) == {"face"}
+    assert ims.detect_faces(np.zeros((50, 40, 3), np.uint8)).boxes.shape == (0, 4)
+
+
+def test_drop_overlaps_keeps_the_best_and_the_separate():
+    boxes = np.array([[0, 0, 10, 10], [1, 0, 11, 10], [100, 0, 110, 10], [0, 0, 100, 100]], float)
+    assert detection._drop_overlaps(boxes, np.array([0.7, 0.9, 0.5, 0.6])) == [1, 3, 2]
+    assert detection._drop_overlaps(np.zeros((0, 4)), np.zeros(0)) == []
