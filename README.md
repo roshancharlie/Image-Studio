@@ -89,8 +89,10 @@ local files are opened. A 1080p frame takes 10 to 30 ms.
 ## Track objects in a video
 
 ```python
-frames = ims.read_video("street.mp4")
-found = (ims.detect(image, "person", min_score=0.1) for _, image in frames)
+times, found = [], []
+for seconds, image in ims.read_video("street.mp4"):
+    times.append(seconds)
+    found.append(ims.detect(image, "person", min_score=0.1))
 tracks = list(ims.track(found))                        # the same objects, now with ids: tracks[0].ids
 ```
 
@@ -110,6 +112,24 @@ Tracking adds about 1 ms per frame. Detection takes most of the time.
 - **The number of ids is not the number of people.** Somebody who is hidden for long comes back with a new id, and in a
   crowd an id can jump to the person in front. Objects are matched by position only, not by what they look like.
 - Use every frame if you can. With every third frame, IDF1 dropped by about 2.5 points.
+
+## Count crossings and time in a zone
+
+```python
+entered, exited = ims.count_crossings(tracks, (0, 400), (1280, 400))      # line from left to right: down is entering
+zone = [(100, 200), (500, 200), (500, 600), (100, 600)]                   # any polygon, in pixels
+ims.in_zone(tracks, zone)                              # the ids inside, for each frame
+ims.time_in_zone(tracks, zone, times)                  # {1: 4.2, 3: 0.8}: seconds for each id
+frame_numbers, points = ims.paths(tracks)[1]           # where object 1 was, and when
+```
+
+`tracks` and `times` are the lists from the section above.
+
+- An object is where it touches the ground: the bottom centre of its box. It crosses a line when it is clearly past it, by
+  a tenth of its height, so somebody who stands on the line is not counted again and again.
+- On the crowded MOT17 videos, the hand-made labels give 148 crossings with this rule, and `track` gave 118 (SDP boxes) or
+  98 (FRCNN). Counting every change of side gives 196 on the labels, but 331 with `track` and SDP. Place the line where
+  people are not hidden and walk well past it.
 
 ## Moderate sexual content
 
