@@ -76,6 +76,36 @@ the 42 clear faces whose eyes were at least 8 pixels apart, and 54 of all 66.
 - An object outside the 80 classes can get the nearest name: a white tiger is reported as a zebra.
 - Number plates are not covered yet.
 
+## Moderate sexual content
+
+```python
+result = ims.moderate("upload.jpg")        # Moderation(level="neutral", low=0.01, medium=0.01, high=0.0)
+if result.medium > 0.5:                    # the chance that the image is medium or above
+    ...                                    # hold it for a person to check
+```
+
+`level` is "neutral", "low", "medium" or "high". `low`, `medium` and `high` are the chance that the image is at that level
+or above it, so you can set your own limit.
+
+| Function | Model | Download | Time per image | Peak memory |
+|---|---|---|---|---|
+| `moderate` | Freepik NSFW detector | 173 MB | about 0.6 s | about 600 MB |
+
+Safe images that were wrongly rated above neutral, in our own test:
+
+| Images | Flagged |
+|---|---|
+| Ordinary photos (154, mostly COCO) | 1 |
+| AI-generated images | 0 of 60 |
+| Tricky ones: nude art, sport, swimming, massage, breastfeeding | 7 of 33 |
+
+- **Nude art and breastfeeding are flagged**, even as "high": Michelangelo's David, for example. So are sumo and massage.
+  Let a person decide before you remove something or block someone.
+- **We did not test on explicit images.** How much it catches rests on
+  [Freepik's own test](https://huggingface.co/Freepik/nsfw_image_detector#model-performance-comparison): 97% to 99.5% per
+  level, measured on the original model. We use a 16-bit ONNX copy of it.
+- Only sexual content is rated. Violence, gore and hate symbols are not covered.
+
 ## Edit and save
 
 ```python
@@ -113,7 +143,8 @@ includes sets licensed for non-commercial use only (DIS5K). BiRefNet's author
 [considers commercial use of the weights allowed](https://github.com/ZhengPeng7/BiRefNet#commercial-use-of-the-released-weights),
 and says that is not legal advice. Check this for your own case before selling a product built on either model.
 
-RF-DETR Nano and Large are Apache 2.0, and YuNet is MIT.
+RF-DETR Nano and Large are Apache 2.0, and YuNet is MIT. Freepik's NSFW detector is MIT; the file used is the
+[ONNX copy by doppeltilde](https://huggingface.co/doppeltilde/nsfw_image_detector-ONNX).
 
 ## Develop
 

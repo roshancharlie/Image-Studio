@@ -48,6 +48,15 @@ MODELS = {
         "sha256": "a6ed7ddbec25bf448f72fe545b32c3c133ad6972fc4c106156b58522ffa83a9a",
         "licence": "Apache-2.0",
     },
+    # The 8-bit copy is half the size, but was up to 0.3 less sure about nude pictures.
+    "nsfw": {
+        "url": (
+            "https://huggingface.co/doppeltilde/nsfw_image_detector-ONNX/resolve/"
+            "ee48dc9aac238b7496f5e5f41a5a726022e249ed/onnx/model_fp16.onnx"
+        ),
+        "sha256": "6c6e08cca7d0d4202ee05fb5750d8912833f9504050eb0437edfc0ad0aa74b56",
+        "licence": "MIT",  # of Freepik/nsfw_image_detector, which this file was converted from
+    },
     "yunet": {
         "url": f"{_OPENCV_ZOO}/face_detection_yunet/face_detection_yunet_2026may.onnx",
         "sha256": "ebafce4e3c118d6554634be5c27ab333b4c047a9a8c3faf1d7cf93101c22f0f0",
@@ -132,14 +141,18 @@ def session(name: str):
     return onnxruntime.InferenceSession(fetch(name), options, providers=providers)
 
 
-# The average colour and spread most models were trained with.
+# The average colour and spread of the photos a model was trained with.
 IMAGENET = ((0.485, 0.456, 0.406), (0.229, 0.224, 0.225))
+CLIP = ((0.48145466, 0.4578275, 0.40821073), (0.26862954, 0.26130258, 0.27577711))
 
 
-def run(net, image: Image.Image, normalize: tuple = IMAGENET) -> list[np.ndarray]:
-    """Resize an RGB image to the model's input size, normalize it by (mean, spread), and return the outputs."""
+def run(net, image: Image.Image, normalize: tuple = IMAGENET, size: tuple | None = None) -> list[np.ndarray]:
+    """Resize an RGB image to the model's input size, normalize it by (mean, spread), and return the outputs.
+
+    Give `size` (height, width) for models that do not state it.
+    """
     model_input = net.get_inputs()[0]
-    height, width = model_input.shape[2:]
+    height, width = size or model_input.shape[2:]
     pixels = np.asarray(image.resize((width, height), Image.Resampling.BILINEAR), np.float32) / 255
     mean, spread = np.array(normalize, np.float32)
     return net.run(None, {model_input.name: ((pixels - mean) / spread).transpose(2, 0, 1)[None]})
@@ -148,3 +161,9 @@ def run(net, image: Image.Image, normalize: tuple = IMAGENET) -> list[np.ndarray
 def sigmoid(logits: np.ndarray) -> np.ndarray:
     """Turn raw model scores into probabilities."""
     return 1 / (1 + np.exp(-logits))
+
+
+def softmax(logits: np.ndarray) -> np.ndarray:
+    """Turn raw scores of classes that exclude each other into probabilities that add up to 1."""
+    powers = np.exp(logits - logits.max())
+    return powers / powers.sum()
