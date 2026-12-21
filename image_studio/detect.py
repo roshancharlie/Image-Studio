@@ -27,6 +27,7 @@ class Detections:
     boxes: np.ndarray  # (n, 4): left, top, right, bottom in pixels of the upright image, as `load` returns it
     scores: np.ndarray  # (n,): 0 to 1
     labels: list[str]
+    ids: np.ndarray | None = None  # (n,): the same number for the same object in every frame, set by `track`
 
 
 def detect(

@@ -86,6 +86,31 @@ for seconds, image in ims.read_video("street.mp4"):    # one frame at a time, so
 Needs `pip install ".[cpu,video]"`. Sideways phone videos come out upright, damaged parts are skipped with a warning, and only
 local files are opened. A 1080p frame takes 10 to 30 ms.
 
+## Track objects in a video
+
+```python
+frames = ims.read_video("street.mp4")
+found = (ims.detect(image, "person", min_score=0.1) for _, image in frames)
+tracks = list(ims.track(found))                        # the same objects, now with ids: tracks[0].ids
+```
+
+`track` works with the boxes of any detector. Detect with a low `min_score`: weak boxes help to follow somebody who is
+half hidden, but never start a new object.
+
+Measured on the seven labelled street videos of [MOT17](https://motchallenge.net/data/MOT17/), with two sets of boxes
+that come with it. IDF1 says how well people keep their own id, 100 is perfect:
+
+| Boxes | Plain overlap matching | `track` | Best possible with these boxes |
+|---|---|---|---|
+| SDP | 51.9 | 62.7 | 80.8 |
+| FRCNN | 49.6 | 54.9 | 69.5 |
+
+Tracking adds about 1 ms per frame. Detection takes most of the time.
+
+- **The number of ids is not the number of people.** Somebody who is hidden for long comes back with a new id, and in a
+  crowd an id can jump to the person in front. Objects are matched by position only, not by what they look like.
+- Use every frame if you can. With every third frame, IDF1 dropped by about 2.5 points.
+
 ## Moderate sexual content
 
 ```python
