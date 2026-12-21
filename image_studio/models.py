@@ -1,4 +1,4 @@
-"""Where each model comes from, and how to download and load it once."""
+"""Where each model comes from, how to download and load it once, and how to feed it an image."""
 import hashlib
 import logging
 import os
@@ -11,12 +11,14 @@ from functools import lru_cache
 from http.client import HTTPException
 from pathlib import Path
 
+import numpy as np
+from PIL import Image
+
 log = logging.getLogger(__name__)
 
 CACHE = Path.home() / ".cache" / "image-studio"
 
 _RELEASE = "https://github.com/danielgatis/rembg/releases/download/v0.0.0"
-
 # The checksum pins the exact file.
 MODELS = {
     "isnet": {
@@ -103,4 +105,24 @@ def session(name: str):
     providers = [p for p in ("CUDAExecutionProvider", "CPUExecutionProvider") if p in available]
     options = onnxruntime.SessionOptions()
     options.enable_cpu_mem_arena = False  # BiRefNet lite: 6.6 GB peak instead of 12.5, and memory is given back
+    # Idle threads of one model would slow the next: detect + detect_faces take 0.17 s instead of 0.9.
+    options.add_session_config_entry("session.intra_op.allow_spinning", "0")
     return onnxruntime.InferenceSession(fetch(name), options, providers=providers)
+
+
+# The average colour and spread most models were trained with.
+IMAGENET = ((0.485, 0.456, 0.406), (0.229, 0.224, 0.225))
+
+
+def run(net, image: Image.Image, normalize: tuple = IMAGENET) -> list[np.ndarray]:
+    """Resize an RGB image to the model's input size, normalize it by (mean, spread), and return the outputs."""
+    model_input = net.get_inputs()[0]
+    height, width = model_input.shape[2:]
+    pixels = np.asarray(image.resize((width, height), Image.Resampling.BILINEAR), np.float32) / 255
+    mean, spread = np.array(normalize, np.float32)
+    return net.run(None, {model_input.name: ((pixels - mean) / spread).transpose(2, 0, 1)[None]})
+
+
+def sigmoid(logits: np.ndarray) -> np.ndarray:
+    """Turn raw model scores into probabilities."""
+    return 1 / (1 + np.exp(-logits))

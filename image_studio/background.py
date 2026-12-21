@@ -3,12 +3,9 @@ import numpy as np
 from PIL import Image, ImageChops
 
 from .image import ImageInput, flatten, load, to_rgb
-from .models import session
+from .models import IMAGENET, run, session, sigmoid
 
 _MODELS = {"light": "isnet", "heavy": "birefnet-lite"}
-_SIZE = (1024, 1024)
-_IMAGENET_MEAN = np.array([0.485, 0.456, 0.406], np.float32)
-_IMAGENET_STD = np.array([0.229, 0.224, 0.225], np.float32)
 
 
 def remove_background(image: ImageInput, background: str | tuple | None = None, quality: str = "light") -> Image.Image:
@@ -24,10 +21,8 @@ def remove_background(image: ImageInput, background: str | tuple | None = None, 
 
 
 def _mask(image: Image.Image, quality: str) -> Image.Image:
-    pixels = np.asarray(image.resize(_SIZE, Image.Resampling.BILINEAR), np.float32) / 255
-    pixels = pixels - 0.5 if quality == "light" else (pixels - _IMAGENET_MEAN) / _IMAGENET_STD
-    net = session(_MODELS[quality])
-    output = net.run(None, {net.get_inputs()[0].name: pixels.transpose(2, 0, 1)[None]})[0].squeeze()
+    normalize = ((0.5, 0.5, 0.5), (1, 1, 1)) if quality == "light" else IMAGENET
+    output = run(session(_MODELS[quality]), image, normalize)[0].squeeze()
     # ISNet returns probabilities, BiRefNet returns logits.
-    probability = output.clip(0, 1) if quality == "light" else 1 / (1 + np.exp(-output))
+    probability = output.clip(0, 1) if quality == "light" else sigmoid(output)
     return Image.fromarray((probability * 255).round().astype(np.uint8)).resize(image.size, Image.Resampling.BILINEAR)

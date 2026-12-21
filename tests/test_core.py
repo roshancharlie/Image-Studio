@@ -22,7 +22,7 @@ NOTHING = {"light": 0, "heavy": -20}
 def fake_model(monkeypatch, output):
     """Make every model return `output`, a 1024x1024 array."""
     fake = SimpleNamespace(
-        get_inputs=lambda: [SimpleNamespace(name="input")],
+        get_inputs=lambda: [SimpleNamespace(name="input", shape=[1, 3, 1024, 1024])],
         run=lambda outputs, inputs: [output[None, None].astype(np.float32)],
     )
     monkeypatch.setattr(background, "session", lambda name: fake)
