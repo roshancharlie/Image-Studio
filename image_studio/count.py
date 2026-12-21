@@ -21,7 +21,7 @@ class Crossings(NamedTuple):
 
 def paths(tracks: Iterable[Detections]) -> dict[int, tuple[np.ndarray, np.ndarray]]:
     """Return {id: (frames, points)}: the frame numbers, from 0, where the object was seen, and its (x, y) in each."""
-    return {number: (frames, _ground(boxes)) for number, (frames, boxes) in _by_id(tracks).items()}
+    return {number: (frames, ground_points(boxes)) for number, (frames, boxes) in boxes_by_id(tracks).items()}
 
 
 def count_crossings(tracks: Iterable[Detections], start: Sequence[float], end: Sequence[float]) -> Crossings:
@@ -38,8 +38,8 @@ def count_crossings(tracks: Iterable[Detections], start: Sequence[float], end: S
         raise ValueError("The line needs two different points")
 
     counts = [0, 0]
-    for _, boxes in _by_id(tracks).values():
-        offset = _ground(boxes) - start
+    for _, boxes in boxes_by_id(tracks).values():
+        offset = ground_points(boxes) - start
         side = (along[0] * offset[:, 1] - along[1] * offset[:, 0]) / length  # pixels to the right of the line
         position = offset @ along / length**2  # 0 at the start of the line, 1 at its end
         margin = _MARGIN * (boxes[:, 3] - boxes[:, 1])
@@ -60,8 +60,8 @@ def count_crossings(tracks: Iterable[Detections], start: Sequence[float], end: S
 
 def in_zone(tracks: Iterable[Detections], zone: Sequence[Sequence[float]]) -> list[np.ndarray]:
     """Return the ids inside the polygon `zone`, a list of (x, y) corners, for each frame."""
-    zone = _polygon(zone)
-    return [ids[_inside(_ground(boxes), zone)] for ids, boxes in map(_checked, tracks)]
+    zone = polygon(zone)
+    return [ids[_inside(ground_points(boxes), zone)] for ids, boxes in map(_checked, tracks)]
 
 
 def time_in_zone(
@@ -72,9 +72,8 @@ def time_in_zone(
     `times` is the moment of each frame in seconds, as `read_video` gives it. The time between two sightings counts when
     the object was inside at both, so one that was inside in a single frame gets 0.
     """
-    tracks, times, zone = list(tracks), np.asarray(times, float), _polygon(zone)
-    if times.shape != (len(tracks),) or not (np.diff(times) >= 0).all():
-        raise ValueError(f"times needs one rising number of seconds for each of the {len(tracks)} frames")
+    tracks, zone = list(tracks), polygon(zone)
+    times = frame_times(times, len(tracks))
     seconds = {}
     for number, (frames, points) in paths(tracks).items():
         inside = _inside(points, zone)
@@ -89,7 +88,7 @@ def _checked(found: Detections) -> tuple[np.ndarray, np.ndarray]:
     return np.asarray(found.ids), found.boxes
 
 
-def _by_id(tracks: Iterable[Detections]) -> dict[int, tuple[np.ndarray, np.ndarray]]:
+def boxes_by_id(tracks: Iterable[Detections]) -> dict[int, tuple[np.ndarray, np.ndarray]]:
     """Return {id: (frames, boxes)}."""
     seen = {}
     for frame, (ids, boxes) in enumerate(map(_checked, tracks)):
@@ -99,7 +98,7 @@ def _by_id(tracks: Iterable[Detections]) -> dict[int, tuple[np.ndarray, np.ndarr
     return {number: (np.array(frames), np.array(boxes)) for number, (frames, boxes) in seen.items()}
 
 
-def _ground(boxes: np.ndarray) -> np.ndarray:
+def ground_points(boxes: np.ndarray) -> np.ndarray:
     return np.stack([(boxes[:, 0] + boxes[:, 2]) / 2, boxes[:, 3]], axis=1)
 
 
@@ -113,12 +112,26 @@ def _points(points: Sequence[Sequence[float]], name: str) -> np.ndarray:
     return array
 
 
-def _polygon(zone: Sequence[Sequence[float]]) -> np.ndarray:
-    corners = _points(zone, "The zone")
-    x, y = (corners - corners[0]).T
-    if len(corners) < 3 or not x @ np.roll(y, -1) - y @ np.roll(x, -1):
-        raise ValueError("The zone needs at least three corners that are not on one line")
-    return corners
+def polygon(corners: Sequence[Sequence[float]], name: str = "The zone") -> np.ndarray:
+    """Check the corners of a polygon and return them as an array."""
+    array = _points(corners, name)
+    if len(array) < 3 or not signed_area(array - array[0]):
+        raise ValueError(f"{name} needs at least three corners that are not on one line")
+    return array
+
+
+def signed_area(corners: np.ndarray) -> float:
+    """The area of a polygon, below 0 when its corners run the other way round."""
+    x, y = corners.T
+    return float(x @ np.roll(y, -1) - y @ np.roll(x, -1)) / 2
+
+
+def frame_times(times: Sequence[float], count: int) -> np.ndarray:
+    """Check that there is a time for each of `count` frames."""
+    array = np.asarray(times, float)
+    if array.shape != (count,) or not (np.diff(array) >= 0).all():
+        raise ValueError(f"times needs one rising number of seconds for each of the {count} frames")
+    return array
 
 
 def _inside(points: np.ndarray, zone: np.ndarray) -> np.ndarray:

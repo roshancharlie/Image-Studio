@@ -131,6 +131,47 @@ frame_numbers, points = ims.paths(tracks)[1]           # where object 1 was, and
   98 (FRCNN). Counting every change of side gives 196 on the labels, but 331 with `track` and SDP. Place the line where
   people are not hidden and walk well past it.
 
+## Measure speed and area
+
+A picture has no scale. Mark four or more points on flat ground whose real positions you know, such as the corners of a
+crosswalk or of a sheet of paper, and give both:
+
+```python
+marks = [(420, 710), (980, 705), (760, 430), (560, 432)]                  # pixels, around what you want to measure
+ground = ims.calibrate(marks, [(0, 0), (7, 0), (7, 20), (0, 20)])         # the same points in metres, in the same order
+
+speeds = ims.speed(tracks, ground, times, size=image.size)                # `tracks` and `times` as above
+frame_numbers, kmh, error = speeds[1]                                     # object 1: a speed for each sighting
+
+ims.area([(500, 600), (700, 600), (690, 520), (520, 520)], ground)        # square metres of a polygon on the ground
+ims.area(mask, ground)                                                    # or of a mask; without `ground`: pixels
+```
+
+`speed` needs a **camera that stands still**. It gives nan where it cannot know: seen too briefly, or cut off by the edge
+of the picture. `error` says how badly the positions fit a steady movement. Use it to drop bad values, not as a promise:
+on real video the true speed was often outside of it.
+
+Checked against [KITTI](https://www.cvlibs.net/datasets/kitti/eval_tracking.php), which has the real position of every
+car. Our own detector and tracker, 13 passing vehicles in one street, most at about 40 km/h, while in plain view:
+
+| Distance | Marks placed exactly | Marks 2 pixels off |
+|---|---|---|
+| up to 20 m | 1.3 km/h, 1 in 10 worse than 2.5 | 2.0 km/h, 1 in 10 worse than 4.8 |
+| 20 to 40 m | 1.8 km/h, 1 in 10 worse than 9.2 | 4.7 km/h, 1 in 10 worse than 12 |
+| over 40 m | not reliable | not reliable |
+
+- The median speed was within 3 km/h for 11 of the 12 vehicles that came within 40 m. The other was hidden again and again, and came out as 76 instead of
+  12 km/h, with a very large `error`. **These are estimates, not evidence against a driver.**
+- On a second, sloping road, speeds came out up to 9 km/h too low. The ground must be flat.
+- At motorway speeds (88 to 167 km/h) the typical error was 1% with exact marks and 3% with four marks 2 pixels off. This
+  used the real, measured paths of 96 vehicles from
+  [Automatum](https://huggingface.co/datasets/AutomatumData/automatum-data-full-highway), but a simulated camera and
+  boxes that shake like those of our detector. The detector itself was not tested at such speeds.
+- **Give more than four marks if you can.** In the same test, ten marks 2 pixels off gave 2% instead of 3%.
+- A length that is measured 5% wrong makes speeds 5% wrong and areas 5% wrong, or 10% if both sides are.
+- On a photo of a chessboard, areas inside the marks were right within about 1%, or 2% with marks 2 pixels off. Outside of
+  the marks they were 7% to 10% wrong, because lenses bend straight lines.
+
 ## Moderate sexual content
 
 ```python
