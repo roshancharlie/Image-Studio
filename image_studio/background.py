@@ -2,7 +2,7 @@
 import numpy as np
 from PIL import Image, ImageChops
 
-from .image import ImageInput, load
+from .image import ImageInput, flatten, load, to_rgb
 from .models import session
 
 _MODELS = {"light": "isnet", "heavy": "birefnet-lite"}
@@ -15,16 +15,12 @@ def remove_background(image: ImageInput, background: str | tuple | None = None, 
     """Cut out the subject. Returns RGBA, or RGB on top of `background` when a colour is given."""
     if quality not in _MODELS:
         raise ValueError(f"quality must be one of {list(_MODELS)}, not {quality!r}")
-    original = load(image).convert("RGBA")
+    original = to_rgb(load(image)).convert("RGBA")
     # A transparent input keeps its own transparency.
     mask = ImageChops.multiply(_mask(original.convert("RGB"), quality), original.getchannel("A"))
 
-    if background is None:
-        original.putalpha(mask)
-        return original
-    result = Image.new("RGB", original.size, background)
-    result.paste(original, mask=mask)
-    return result
+    original.putalpha(mask)
+    return original if background is None else flatten(original, background)
 
 
 def _mask(image: Image.Image, quality: str) -> Image.Image:

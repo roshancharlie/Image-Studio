@@ -63,6 +63,12 @@ def test_transparent_pixels_stay_transparent(monkeypatch):
     assert result.getchannel("A").getextrema() == (0, 0)
 
 
+def test_16_bit_input_is_not_clipped_to_white(monkeypatch):
+    fake_model(monkeypatch, np.ones((1024, 1024)))
+    result = ims.remove_background(Image.fromarray(np.full((20, 30), 32768, np.uint16)))
+    assert result.getpixel((5, 5)) == (128, 128, 128, 255)
+
+
 def test_unknown_quality():
     with pytest.raises(ValueError, match="light"):
         ims.remove_background(Image.new("RGB", (4, 4)), quality="medium")
