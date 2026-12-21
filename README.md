@@ -59,6 +59,16 @@ ims.save(ims.blur("street.jpg", faces.boxes), "safe.jpg")     # also style="pixe
 
 Measured on the same laptop CPU and photos.
 
+Accuracy on 150 labelled COCO validation photos, at the default `min_score`:
+
+| | Boxes that are right | Labelled objects found | AP 50:95 |
+|---|---|---|---|
+| `detect`, `light` | 87% | 53% | 53.2 |
+| `detect`, `heavy` | 89% | 62% | 62.7 |
+
+What is missed is mostly small or hidden: lower `min_score` to find more, with more mistakes. `detect_faces` found 38 of
+the 42 clear faces whose eyes were at least 8 pixels apart, and 54 of all 66.
+
 - Boxes fit the upright image, as `ims.load` returns it. Browsers show photos the same way.
 - `blur` keeps at most 8 x 8 average colours per box, and the result carries no metadata, so no hidden thumbnail of the
   original is left. "solid" hides the most.
