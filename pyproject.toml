@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "image-studio"
+version = "0.1.0"
+description = "Light and heavy image tools behind plain Python functions"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "Apache-2.0"
+dependencies = ["numpy", "pillow"]
+
+[project.optional-dependencies]
+# Install one, never both: they overwrite each other's files and CUDA silently stops working.
+cpu = ["onnxruntime"]
+gpu = ["onnxruntime-gpu"]
+dev = ["pytest"]
+
+[tool.setuptools]
+packages = ["image_studio"]
