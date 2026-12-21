@@ -39,6 +39,33 @@ Measured on one laptop CPU with 24 threads, on four photos. `heavy` gives cleane
 Models download on first use to `~/.cache/image-studio`, are checked against a fixed SHA-256, and work offline after
 that. An interrupted download continues on the next call.
 
+## Find and hide objects
+
+```python
+found = ims.detect("street.jpg")                       # the 80 COCO classes: person, car, dog, laptop...
+for label, score, box in zip(found.labels, found.scores, found.boxes):
+    print(label, score, box)                           # box is left, top, right, bottom in pixels
+
+people = ims.detect("street.jpg", classes="person", quality="heavy", min_score=0.4)
+faces = ims.detect_faces("street.jpg")                 # where faces are, never whose they are
+ims.save(ims.blur("street.jpg", faces.boxes), "safe.jpg")     # also style="pixelate" or "solid"
+```
+
+| Function | Model | Download | Time per image | Peak memory |
+|---|---|---|---|---|
+| `detect`, `light` (default) | RF-DETR Nano | 108 MB | about 0.1 s | about 250 MB |
+| `detect`, `heavy` | RF-DETR Large | 122 MB | about 0.4 s | about 450 MB |
+| `detect_faces` | YuNet | 0.2 MB | about 0.1 s | about 250 MB |
+
+Measured on the same laptop CPU and photos.
+
+- Boxes fit the upright image, as `ims.load` returns it. Browsers show photos the same way.
+- `blur` keeps at most 8 x 8 average colours per box, and the result carries no metadata, so no hidden thumbnail of the
+  original is left. "solid" hides the most.
+- **No detector finds everything.** Before you publish photos where privacy matters, let a person check them.
+- An object outside the 80 classes can get the nearest name: a white tiger is reported as a zebra.
+- Number plates are not covered yet.
+
 ## Edit and save
 
 ```python
@@ -75,6 +102,8 @@ The code is Apache 2.0. ISNet is released under Apache 2.0 and BiRefNet under MI
 includes sets licensed for non-commercial use only (DIS5K). BiRefNet's author
 [considers commercial use of the weights allowed](https://github.com/ZhengPeng7/BiRefNet#commercial-use-of-the-released-weights),
 and says that is not legal advice. Check this for your own case before selling a product built on either model.
+
+RF-DETR Nano and Large are Apache 2.0, and YuNet is MIT.
 
 ## Develop
 
