@@ -76,6 +76,16 @@ the 42 clear faces whose eyes were at least 8 pixels apart, and 54 of all 66.
 - An object outside the 80 classes can get the nearest name: a white tiger is reported as a zebra.
 - Number plates are not covered yet.
 
+## Read a video
+
+```python
+for seconds, image in ims.read_video("street.mp4"):    # one frame at a time, so long videos need no more memory
+    ...                                                # fps=10 takes at most ten frames per second
+```
+
+Needs `pip install ".[cpu,video]"`. Sideways phone videos come out upright, damaged parts are skipped with a warning, and only
+local files are opened. A 1080p frame takes 10 to 30 ms.
+
 ## Moderate sexual content
 
 ```python
@@ -145,6 +155,11 @@ and says that is not legal advice. Check this for your own case before selling a
 
 RF-DETR Nano and Large are Apache 2.0, and YuNet is MIT. Freepik's NSFW detector is MIT; the file used is the
 [ONNX copy by doppeltilde](https://huggingface.co/doppeltilde/nsfw_image_detector-ONNX).
+
+The `video` extra installs PyAV. Its code is BSD, but its ready-made packages contain FFmpeg (LGPL) with x264 and x265,
+which are GPL or paid ([details](https://github.com/PyAV-Org/PyAV/issues/2270)). Using them on your own server is not
+distribution. If you ship a product with PyAV inside, follow the GPL for those parts, buy licences, or build PyAV without
+them. This is not legal advice.
 
 ## Develop
 

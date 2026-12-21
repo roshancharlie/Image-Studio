@@ -5,8 +5,9 @@ from .edit import adjust, encode, save, watermark
 from .image import load
 from .moderate import Moderation, moderate
 from .quality import Exposure, exposure, find_duplicates, sharpness
+from .video import read_video
 
 __all__ = [
     "Detections", "Exposure", "Moderation", "adjust", "blur", "detect", "detect_faces", "encode", "exposure",
-    "find_duplicates", "load", "moderate", "remove_background", "save", "sharpness", "watermark",
+    "find_duplicates", "load", "moderate", "read_video", "remove_background", "save", "sharpness", "watermark",
 ]

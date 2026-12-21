@@ -15,7 +15,8 @@ dependencies = ["numpy", "pillow"]
 # Install one, never both: they overwrite each other's files and CUDA silently stops working.
 cpu = ["onnxruntime"]
 gpu = ["onnxruntime-gpu"]
-dev = ["pytest"]
+video = ["av>=17.1"]
+dev = ["pytest", "av>=17.1"]
 
 [tool.setuptools]
 packages = ["image_studio"]
