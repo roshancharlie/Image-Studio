@@ -172,6 +172,39 @@ car. Our own detector and tracker, 13 passing vehicles in one street, most at ab
 - On a photo of a chessboard, areas inside the marks were right within about 1%, or 2% with marks 2 pixels off. Outside of
   the marks they were 7% to 10% wrong, because lenses bend straight lines.
 
+## Label images for training
+
+```python
+labels = ims.annotate("photos", classes=["person", "dog"])       # {"sub/1.jpg": Detections}, for a whole folder
+for name in ims.to_review(labels):                                # those with a doubtful box, or with nothing found
+    ims.draw(f"photos/{name}", labels[name]).show()               # boxes, names and scores on the image
+
+ims.write_coco({"all": labels}, "photos", "review")               # review/all.json: correct it in CVAT or Label Studio
+labels = ims.read_coco("review/corrected.json")
+
+parts = ims.split(labels, "photos", shares=(0.8, 0.1, 0.1))       # {"train": ..., "val": ..., "test": ...}
+ims.write_yolo(parts, "photos", "dataset")                        # a new folder: data.yaml, images and labels
+ims.write_coco(parts, "photos", "dataset-coco")                   # or train.json, val.json and test.json
+labels = ims.read_yolo("dataset")                                 # {"images/train/sub/1.jpg": Detections}
+```
+
+Labels are a plain dictionary, so boxes from anywhere fit in: `{"1.jpg": ims.detect_faces("photos/1.jpg")}`.
+
+**These labels are a first draft. Let a person correct them before you train.** On the 150 COCO photos, `annotate` found 70% of
+the labelled objects, and 65% of its boxes were right: 85% of those that score 0.5 or more, 37% of those below. `to_review`
+picked 104 photos. Of the 46 others, 9 still had a wrong box and 11 missed an object, so look through those too.
+
+- `annotate` takes as long as `detect` on each image. Files it cannot open, such as HEIC, are skipped and logged.
+- `split` keeps copies of an image together, even resized or recompressed, but not cropped or mirrored ones, or
+  different frames of one video. It does not balance the classes. With fewer than about 10 images "val" or "test" can stay
+  empty, and Ultralytics needs images in "train" and "val".
+- Classes get their numbers in alphabetical order, the same in all parts. A new class can change the numbers.
+- Nothing is overwritten: `write_yolo` needs a new or empty folder, and `write_coco` stops if a file exists.
+- `read_yolo` turns outlines into boxes, and takes `classes=[...]` if there is no data.yaml. `read_coco` leaves out boxes
+  around whole crowds.
+- The files were checked with the official COCO tools and with Datumaro, which CVAT is built on, not in CVAT, Label Studio
+  or a training run.
+
 ## Moderate sexual content
 
 ```python

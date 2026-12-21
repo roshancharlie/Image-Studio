@@ -1,0 +1,98 @@
+import importlib
+from pathlib import Path
+
+import numpy as np
+import pytest
+from PIL import Image
+
+import image_studio as ims
+
+PHOTO = Path(__file__).with_name("demo.jpg")
+NOTHING = ims.Detections(np.zeros((0, 4)), np.zeros(0), [])
+
+
+def found(*scores):
+    return ims.Detections(np.tile([10.0, 20, 60, 80], (len(scores), 1)), np.array(scores), ["dog"] * len(scores))
+
+
+def test_annotate_reads_subfolders_and_skips_broken_files(tmp_path, monkeypatch, caplog):
+    calls = []
+    module = importlib.import_module("image_studio.annotate")  # the package exports a function of the same name
+    monkeypatch.setattr(module, "detect", lambda image, *settings: calls.append((image.size, *settings)) or NOTHING)
+    (tmp_path / "sub").mkdir()
+    Image.new("RGB", (30, 20)).save(tmp_path / "sub" / "B.PNG")
+    Image.new("RGB", (40, 20)).save(tmp_path / "a.jpg")
+    (tmp_path / "cut.jpg").write_bytes(PHOTO.read_bytes()[:5000])
+    (tmp_path / "phone.heic").write_bytes(b"not supported")
+    (tmp_path / "notes.txt").write_text("not an image")
+
+    assert list(ims.annotate(tmp_path, "dog", "heavy", 0.2)) == ["a.jpg", "sub/B.PNG"]
+    assert calls == [((40, 20), "dog", "heavy", 0.2), ((30, 20), "dog", "heavy", 0.2)]
+    assert "cut.jpg" in caplog.text and "phone.heic" in caplog.text and "notes" not in caplog.text
+
+
+def test_annotate_needs_images(tmp_path):
+    for folder in (tmp_path, tmp_path / "missing"):
+        with pytest.raises(ValueError, match="no images"):
+            ims.annotate(folder)
+
+
+def test_to_review():
+    labels = {"sure": found(0.9, 0.5), "doubtful": found(0.9, 0.49), "empty": NOTHING}
+    assert ims.to_review(labels) == ["doubtful", "empty"]
+    assert ims.to_review(labels, sure=0.95) == ["sure", "doubtful", "empty"]
+
+
+def noise(seed):
+    return Image.fromarray(np.random.default_rng(seed).integers(0, 256, (8, 8, 3), np.uint8)).resize((64, 64))
+
+
+def test_split_is_repeatable_complete_and_keeps_copies_together(tmp_path):
+    for i in range(20):
+        noise(i).save(tmp_path / f"{i}.png")
+        if i < 5:
+            noise(i).resize((50, 50)).save(tmp_path / f"copy{i}.jpg")
+    labels = {path.name: NOTHING for path in tmp_path.iterdir()}
+    for seed in range(5):
+        parts = ims.split(labels, tmp_path, (0.6, 0.2, 0.2), seed)
+        where = {name: part for part, names in parts.items() for name in names}
+        assert where.keys() == labels.keys() and sum(map(len, parts.values())) == 25
+        assert all(where[f"{i}.png"] == where[f"copy{i}.jpg"] for i in range(5))
+        assert [len(names) for names in parts.values()] == [15, 5, 5]
+    assert ims.split(dict(reversed(labels.items())), tmp_path, (0.6, 0.2, 0.2), seed) == parts
+    assert ims.split(labels, tmp_path, (0.6, 0.2, 0.2), seed=99) != parts
+
+
+def test_split_follows_chains_of_copies(monkeypatch):
+    """b is close to a and to c, but a and c are not close to each other."""
+    prints = {name: np.arange(64) < bits for name, bits in (("a", 0), ("c", 10), ("b", 5), ("other", 64))}
+    module = importlib.import_module("image_studio.annotate")
+    monkeypatch.setattr(module, "fingerprint", lambda path: prints[path.name])
+    for seed in range(5):
+        parts = ims.split(dict.fromkeys(prints, NOTHING), "", (0.75, 0.25, 0), seed)
+        assert [list(names) for names in parts.values()] == [["a", "b", "c"], ["other"], []]
+
+
+@pytest.mark.parametrize("shares", [(0.8, 0.2), (0.8, 0.1, 0.2), (1.2, -0.1, -0.1)])
+def test_split_rejects_wrong_shares(shares):
+    with pytest.raises(ValueError, match="shares"):
+        ims.split({"a": NOTHING}, "", shares)
+
+
+def test_split_of_nothing():
+    assert ims.split({}, "") == {"train": {}, "val": {}, "test": {}}
+
+
+def test_draw_marks_the_box_edge_only():
+    image = Image.new("RGB", (400, 300), "white")
+    result = np.asarray(ims.draw(image, ims.Detections(np.array([[100.0, 100, 300, 200]]), np.array([0.9]), ["dog"])))
+    changed = (result != 255).any(axis=2)
+    assert changed[100:201, 100].all() and changed[200, 100:301].all() and not changed[105:195, 105:295].any()
+    assert image.getextrema() == ((255, 255),) * 3
+
+
+def test_draw_at_the_corners_with_ids_and_without_boxes():
+    corners = np.array([[0, 0, 5, 5], [395, 295, 400, 300], [0, 0, 400, 300]], float)
+    tracked = ims.Detections(corners, np.array([0.9, 0.8, 0.7]), ["dog", "a very long name" * 9, "chat"], np.arange(3))
+    assert ims.draw(Image.new("RGB", (400, 300)), tracked).size == (400, 300)
+    assert ims.draw(Image.new("RGB", (4, 3)), NOTHING).getextrema() == ((0, 0),) * 3

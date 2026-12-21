@@ -45,7 +45,7 @@ def find_duplicates(images: Sequence[ImageInput], max_distance: int = 6) -> list
     not matched.
     """
     # shortcut: compares every pair, add an index above about 50,000 images
-    prints = np.array([_fingerprint(image) for image in images])
+    prints = np.array([fingerprint(image) for image in images])
     grouped = np.zeros(len(prints), bool)
     groups = []
     for i in range(len(prints)):
@@ -62,7 +62,7 @@ def _gray(image: ImageInput) -> Image.Image:
     return flatten(to_rgb(load(image))).convert("L")
 
 
-def _fingerprint(image: ImageInput) -> np.ndarray:
+def fingerprint(image: ImageInput) -> np.ndarray:
     """64 bits: which coarse frequencies are above the median (a perceptual hash)."""
     pixels = np.asarray(_gray(image).resize((32, 32), Image.Resampling.LANCZOS), np.float64)
     frequencies = (_DCT @ pixels @ _DCT.T).ravel()

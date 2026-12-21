@@ -1,11 +1,15 @@
 """Open any supported input, and bring it to plain sRGB."""
 import io
 from os import PathLike
+from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageCms, ImageOps
+from PIL import ExifTags, Image, ImageCms, ImageOps
 
 ImageInput = str | PathLike | bytes | Image.Image | np.ndarray
+
+# HEIC cannot be opened, but is listed so that such photos are reported and not silently missed.
+_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".avif", ".bmp", ".tif", ".tiff", ".heic", ".heif"}
 
 
 def load(image: ImageInput) -> Image.Image:
@@ -16,6 +20,21 @@ def load(image: ImageInput) -> Image.Image:
         return ImageOps.exif_transpose(image)
     with Image.open(io.BytesIO(image) if isinstance(image, bytes) else image) as opened:
         return ImageOps.exif_transpose(opened)
+
+
+def image_names(folder: str | PathLike) -> list[str]:
+    """The images in a folder and its subfolders, as paths within it, with "/" on every system."""
+    names = sorted(p.relative_to(folder).as_posix() for p in Path(folder).rglob("*") if p.suffix.lower() in _EXTENSIONS)
+    if not names:
+        raise ValueError(f"no images in {str(folder)!r}")
+    return names
+
+
+def upright_size(path: str | PathLike) -> tuple[int, int]:
+    """The same as `load(path).size`, without decoding the pixels."""
+    with Image.open(path) as image:
+        turned = image.getexif().get(ExifTags.Base.Orientation) in (5, 6, 7, 8)
+        return image.size[::-1] if turned else image.size
 
 
 def to_rgb(image: Image.Image) -> Image.Image:
