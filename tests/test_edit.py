@@ -1,0 +1,118 @@
+import io
+
+import numpy as np
+import pytest
+from PIL import Image, ImageCms
+
+import image_studio as ims
+from image_studio.image import to_rgb
+
+
+def private_jpeg():
+    """A photo carrying GPS, a camera name, XMP, a comment and a colour profile."""
+    exif = Image.Exif()
+    exif[0x010F] = "secret camera"
+    exif.get_ifd(0x8825)[1] = "N"
+    buffer = io.BytesIO()
+    Image.new("RGB", (40, 30), "red").save(
+        buffer, "JPEG", exif=exif, comment=b"secret comment", xmp=b"<x>secret xmp</x>",
+        icc_profile=ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB")).tobytes(),
+    )
+    return buffer.getvalue()
+
+
+@pytest.mark.parametrize("extension", ["jpg", "png", "webp", "avif"])
+def test_saved_files_carry_no_metadata(tmp_path, extension):
+    source = private_jpeg()
+    assert b"secret" in source
+    path = tmp_path / f"out.{extension}"
+
+    ims.save(source, path)
+
+    assert b"secret" not in path.read_bytes()
+    with Image.open(path) as saved:
+        assert saved.size == (40, 30)
+        assert not saved.getexif()
+        assert not {"exif", "xmp", "comment", "icc_profile"} & set(saved.info)
+
+
+def test_png_text_is_removed():
+    source = Image.new("RGB", (4, 4))
+    source.info = {"parameters": "secret prompt"}
+    assert b"secret" not in ims.encode(source, "png")
+
+
+@pytest.mark.parametrize("mode", ["1", "L", "LA", "P", "RGB", "RGBA", "CMYK", "I;16"])
+@pytest.mark.parametrize("format", ["jpg", "png"])
+def test_every_mode_can_be_encoded(mode, format):
+    source = Image.new(mode, (20, 10))
+    assert Image.open(io.BytesIO(ims.encode(source, format))).size == (20, 10)
+
+
+def test_transparency_becomes_white_in_jpeg_and_stays_in_png():
+    clear = Image.new("RGBA", (20, 10), (255, 0, 0, 0))
+    assert Image.open(io.BytesIO(ims.encode(clear, "jpeg"))).getpixel((5, 5)) == (255, 255, 255)
+    assert Image.open(io.BytesIO(ims.encode(clear, "png"))).getpixel((5, 5))[3] == 0
+
+
+def test_16_bit_images_are_scaled_not_clipped():
+    gray = Image.fromarray(np.full((4, 4), 32768, np.uint16))
+    assert to_rgb(gray).getpixel((0, 0)) == (128, 128, 128)
+
+
+def test_colour_profile_is_applied_before_it_is_dropped():
+    image = Image.new("RGB", (4, 4), (200, 100, 50))
+    srgb = ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB")).tobytes()
+    # A profile whose red and blue primaries are swapped.
+    swapped = srgb.replace(b"rXYZ", b"tmp_").replace(b"bXYZ", b"rXYZ").replace(b"tmp_", b"bXYZ")
+    image.info["icc_profile"] = swapped
+    red, _, blue = to_rgb(image).getpixel((0, 0))
+    assert blue > 150 and red < 100
+
+    image.info["icc_profile"] = b"broken"
+    assert to_rgb(image).getpixel((0, 0)) == (200, 100, 50)
+
+
+def test_failed_save_keeps_the_existing_file(tmp_path):
+    path = tmp_path / "photo.webp"
+    path.write_bytes(b"original")
+    with pytest.raises(Exception):
+        ims.save(Image.new("RGB", (20000, 1)), path)  # WebP allows 16383 pixels
+    assert path.read_bytes() == b"original"
+    with pytest.raises(ValueError, match="extension"):
+        ims.save(Image.new("RGB", (4, 4)), tmp_path / "photo.nope")
+
+
+def test_adjust():
+    image = Image.new("RGB", (8, 8), (100, 50, 50))
+    assert ims.adjust(image).getpixel((4, 4)) == (100, 50, 50)
+    assert ims.adjust(image, brightness=2).getpixel((4, 4)) == (200, 100, 100)
+    r, g, b = ims.adjust(image, saturation=0).getpixel((4, 4))
+    assert r == g == b
+
+
+@pytest.mark.parametrize("position, corner", [
+    ("top-left", (0, 0)), ("top-right", (1, 0)), ("bottom-left", (0, 1)), ("bottom-right", (1, 1)),
+])
+@pytest.mark.parametrize("mark", [{"text": "Hi"}, {"logo": Image.new("RGB", (50, 50), "white")}])
+def test_watermark_only_touches_its_corner(position, corner, mark):
+    photo = Image.new("RGB", (400, 200), "blue")
+    changed = np.asarray(ims.watermark(photo, position=position, **mark)) != np.asarray(photo)
+    rows, columns = np.nonzero(changed.any(axis=2))
+    assert len(rows)
+    assert (columns.mean() > 200, rows.mean() > 100) == corner
+    assert np.ptp(columns) < 400 * 0.33 and np.ptp(rows) < 200 * 0.33
+
+
+def test_watermark_opacity_and_transparency():
+    photo = Image.new("RGBA", (100, 100), (0, 0, 255, 0))
+    logo = Image.new("RGB", (10, 10), "white")
+    assert ims.watermark(photo, logo=logo, opacity=0).getchannel("A").getextrema() == (0, 0)
+    marked = ims.watermark(photo, logo=logo, opacity=1)
+    assert (marked.mode, marked.getpixel((0, 0))[3], marked.getchannel("A").getextrema()[1]) == ("RGBA", 0, 255)
+
+
+@pytest.mark.parametrize("arguments", [{}, {"text": "a", "logo": b""}, {"text": " "}, {"text": "a", "position": "x"}])
+def test_watermark_rejects_bad_arguments(arguments):
+    with pytest.raises(ValueError):
+        ims.watermark(Image.new("RGB", (100, 100)), **arguments)
