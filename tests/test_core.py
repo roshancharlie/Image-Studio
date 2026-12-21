@@ -1,0 +1,175 @@
+"""Offline tests: a stand-in session and local files replace the real models."""
+import hashlib
+import io
+import sys
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+from PIL import Image
+
+import image_studio as ims
+from image_studio import background, models
+from image_studio.image import load
+
+
+SUBJECT = {"light": 1, "heavy": 20}  # ISNet returns probabilities, BiRefNet returns logits
+NOTHING = {"light": 0, "heavy": -20}
+
+
+def fake_model(monkeypatch, output):
+    """Make every model return `output`, a 1024x1024 array."""
+    fake = SimpleNamespace(
+        get_inputs=lambda: [SimpleNamespace(name="input")],
+        run=lambda outputs, inputs: [output[None, None].astype(np.float32)],
+    )
+    monkeypatch.setattr(background, "session", lambda name: fake)
+
+
+@pytest.mark.parametrize("quality", ["light", "heavy"])
+def test_mask_lands_in_the_right_place_on_non_square_images(monkeypatch, quality):
+    output = np.full((1024, 1024), NOTHING[quality])
+    output[:256, :512] = SUBJECT[quality]  # left half, top quarter
+    fake_model(monkeypatch, output)
+
+    result = ims.remove_background(Image.new("RGB", (600, 400), "red"), quality=quality)
+
+    assert (result.mode, result.size) == ("RGBA", (600, 400))
+    alpha = np.array(result.getchannel("A")) > 127
+    expected = np.zeros((400, 600), bool)
+    expected[:100, :300] = True
+    assert (alpha == expected).mean() > 0.99
+
+
+@pytest.mark.parametrize("quality", ["light", "heavy"])
+@pytest.mark.parametrize("value, alpha", [(SUBJECT, 255), (NOTHING, 0)])
+def test_flat_mask_is_kept_as_is(monkeypatch, quality, value, alpha):
+    fake_model(monkeypatch, np.full((1024, 1024), value[quality]))
+    result = ims.remove_background(Image.new("RGB", (30, 20)), quality=quality)
+    assert result.getchannel("A").getextrema() == (alpha, alpha)
+
+
+def test_background_colour(monkeypatch):
+    fake_model(monkeypatch, np.zeros((1024, 1024)))
+    result = ims.remove_background(Image.new("RGB", (30, 20), "red"), background="#00ff00")
+    assert (result.mode, result.getpixel((5, 5))) == ("RGB", (0, 255, 0))
+
+
+def test_transparent_pixels_stay_transparent(monkeypatch):
+    fake_model(monkeypatch, np.ones((1024, 1024)))
+    result = ims.remove_background(Image.new("RGBA", (30, 20), (255, 0, 0, 0)))
+    assert result.getchannel("A").getextrema() == (0, 0)
+
+
+def test_unknown_quality():
+    with pytest.raises(ValueError, match="light"):
+        ims.remove_background(Image.new("RGB", (4, 4)), quality="medium")
+
+
+def test_load_accepts_every_input_type(tmp_path):
+    original = Image.new("RGB", (30, 20), "red")
+    path = tmp_path / "a.png"
+    original.save(path)
+    for source in (path, str(path), path.read_bytes(), original, np.array(original)):
+        image = load(source)
+        assert (image.size, image.getpixel((0, 0))) == ((30, 20), (255, 0, 0))
+    path.unlink()  # fails on Windows if load() left the file open
+
+
+def test_load_applies_exif_rotation():
+    exif = Image.Exif()
+    exif[274] = 6  # camera held sideways
+    buffer = io.BytesIO()
+    Image.new("RGB", (30, 20)).save(buffer, "JPEG", exif=exif)
+    assert load(buffer.getvalue()).size == (20, 30)
+
+
+@pytest.fixture
+def model_server(monkeypatch, tmp_path):
+    """Serve `server.body` as the model "test". Each response stops after `server.limit` bytes."""
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            server.requests += 1
+            if server.body is None:
+                return self.send_error(404)
+            start = int(self.headers["Range"][6:-1]) if server.ranges else 0
+            if start == len(server.body):
+                return self.send_error(416)
+            self.send_response(206 if server.ranges else 200)
+            self.send_header("Content-Length", str(len(server.body) - start))
+            self.end_headers()
+            self.wfile.write(server.body[start:start + server.limit])
+
+        def log_message(self, *args):
+            pass
+
+    server = HTTPServer(("127.0.0.1", 0), Handler)
+    server.body, server.limit, server.ranges, server.requests = b"x" * 5000, 10**6, True, 0
+    monkeypatch.setattr(models, "CACHE", tmp_path / "cache")
+    monkeypatch.setattr(models.time, "sleep", lambda seconds: None)
+    monkeypatch.setitem(models.MODELS, "test", {
+        "url": f"http://127.0.0.1:{server.server_port}/",
+        "sha256": hashlib.sha256(server.body).hexdigest(),
+        "licence": "MIT",
+    })
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    yield server
+    server.shutdown()
+    server.server_close()
+
+
+def test_download_resumes_after_dropped_connections(model_server):
+    model_server.limit = 700  # 8 responses needed, more than the 5 tries allowed without progress
+    assert models.fetch("test").read_bytes() == model_server.body
+    assert model_server.requests == 8
+    models.fetch("test")
+    assert model_server.requests == 8  # served from the cache
+
+
+def test_download_works_without_range_support(model_server):
+    model_server.ranges = False
+    assert models.fetch("test").read_bytes() == model_server.body
+
+
+@pytest.mark.parametrize("received", [3000, 5000])  # 5000 is everything: stopped just before the check
+def test_interrupted_download_continues_on_the_next_call(model_server, monkeypatch, received):
+    original = model_server.body
+
+    def interrupted(url, file):
+        file.write(original[:received])
+        raise KeyboardInterrupt
+
+    with monkeypatch.context() as patch, pytest.raises(KeyboardInterrupt):
+        patch.setattr(models, "_download", interrupted)
+        models.fetch("test")
+    assert not list(models.CACHE.glob("*.onnx"))
+
+    assert models.fetch("test").read_bytes() == original
+    assert model_server.requests == 1  # only what was missing
+    assert len(list(models.CACHE.iterdir())) == 1
+
+
+@pytest.mark.parametrize("body, limit, error, requests", [
+    (b"y" * 5000, 10**6, "corrupt", 1),
+    (b"x" * 5000, 0, "Could not download", 5),
+    (None, 0, "404", 1),
+])
+def test_failed_download_is_never_used_and_can_be_retried(model_server, body, limit, error, requests):
+    good = model_server.body
+    model_server.body, model_server.limit = body, limit
+    with pytest.raises(OSError, match=error):
+        models.fetch("test")
+    assert model_server.requests == requests
+    assert not list(models.CACHE.glob("*.onnx"))
+
+    model_server.body, model_server.limit = good, 10**6
+    assert models.fetch("test").read_bytes() == good
+
+
+def test_missing_runtime_names_the_extra(monkeypatch):
+    monkeypatch.setitem(sys.modules, "onnxruntime", None)
+    models.session.cache_clear()
+    with pytest.raises(ImportError, match=r"image-studio\[cpu\]"):
+        models.session("birefnet-lite")

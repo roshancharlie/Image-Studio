@@ -1,66 +1,37 @@
-import torch
-from huggingface_hub import hf_hub_download
-from .model import BriaRMBG
-from PIL import Image
-from .utils import resize_image, preprocess_image, postprocess_result
+"""Background removal with ISNet (light) or BiRefNet lite (heavy)."""
+import numpy as np
+from PIL import Image, ImageChops
+
+from .image import ImageInput, load
+from .models import session
+
+_MODELS = {"light": "isnet", "heavy": "birefnet-lite"}
+_SIZE = (1024, 1024)
+_IMAGENET_MEAN = np.array([0.485, 0.456, 0.406], np.float32)
+_IMAGENET_STD = np.array([0.229, 0.224, 0.225], np.float32)
 
 
-class BackgroundRemover:
-    def __init__(self):
-        """
-        Load the BriaRMBG model and set it to evaluation mode.
-        """
-        self.model = BriaRMBG()
-        model_path = hf_hub_download("briaai/RMBG-1.4", 'model.pth')
+def remove_background(image: ImageInput, background: str | tuple | None = None, quality: str = "light") -> Image.Image:
+    """Cut out the subject. Returns RGBA, or RGB on top of `background` when a colour is given."""
+    if quality not in _MODELS:
+        raise ValueError(f"quality must be one of {list(_MODELS)}, not {quality!r}")
+    original = load(image).convert("RGBA")
+    # A transparent input keeps its own transparency.
+    mask = ImageChops.multiply(_mask(original.convert("RGB"), quality), original.getchannel("A"))
 
-        if torch.cuda.is_available():
-            self.model.load_state_dict(torch.load(model_path, weights_only=True))
-            self.model = self.model.cuda()
-        else:
-            self.model.load_state_dict(torch.load(model_path, map_location="cpu"))
-
-        self.model.eval()
-
-    def remove_background(self, input_image, background_color="transparent"):
-        """
-        Perform background removal on the input image with the specified background color.
-        """
-        original_image = Image.fromarray(input_image)
-        original_size = original_image.size
-
-        resized_image = resize_image(original_image)
-        preprocessed_image = preprocess_image(resized_image)
-
-        if torch.cuda.is_available():
-            preprocessed_image = preprocessed_image.cuda()
-
-        with torch.no_grad():
-            result = self.model(preprocessed_image)
-
-        mask_image = postprocess_result(result, original_size)
-        if mask_image.size != original_size:
-            if mask_image.size == (original_size[1], original_size[0]):
-                mask_image = mask_image.transpose(Image.TRANSPOSE)
-            else:  # Resize if necessary
-                mask_image = mask_image.resize(original_size, Image.LANCZOS)
-
-        background_map = {
-            "transparent": ("RGBA", (0, 0, 0, 0)),
-            "black": ("RGB", (0, 0, 0)),
-            "white": ("RGB", (255, 255, 255)),
-            "red": ("RGB", (255, 0, 0)),
-            "green": ("RGB", (0, 255, 0))
-        }
-
-        if background_color not in background_map:
-            raise ValueError("Unsupported background color")
-
-        mode, color = background_map[background_color]
-        output_img = Image.new(mode, mask_image.size, color)
-
-        print(f"Original Image Size: {original_image.size}")
-        print(f"Mask Image Size: {mask_image.size}")
-        output_img.paste(original_image, mask=mask_image)
-        return output_img
+    if background is None:
+        original.putalpha(mask)
+        return original
+    result = Image.new("RGB", original.size, background)
+    result.paste(original, mask=mask)
+    return result
 
 
+def _mask(image: Image.Image, quality: str) -> Image.Image:
+    pixels = np.asarray(image.resize(_SIZE, Image.Resampling.BILINEAR), np.float32) / 255
+    pixels = pixels - 0.5 if quality == "light" else (pixels - _IMAGENET_MEAN) / _IMAGENET_STD
+    net = session(_MODELS[quality])
+    output = net.run(None, {net.get_inputs()[0].name: pixels.transpose(2, 0, 1)[None]})[0].squeeze()
+    # ISNet returns probabilities, BiRefNet returns logits.
+    probability = output.clip(0, 1) if quality == "light" else 1 / (1 + np.exp(-output))
+    return Image.fromarray((probability * 255).round().astype(np.uint8)).resize(image.size, Image.Resampling.BILINEAR)
