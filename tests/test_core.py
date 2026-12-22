@@ -234,3 +234,13 @@ def test_gpu_that_cannot_start_falls_back_to_cpu(caplog):
     )
     assert models._share_gpu_memory.__wrapped__(fake) is False
     assert "CUDA Provider not available" in caplog.text
+
+
+@pytest.mark.parametrize("text", ["SUMMER SALE\n50% OFF", "Shop the new collection", "Ag"])
+@pytest.mark.parametrize("box", [(972, 78), (990, 108), (300, 100), (1140, 45)])
+def test_text_image_fits_its_box(text, box):
+    from image_studio.image import text_image
+
+    for outline in ("black", None):
+        width, height = text_image(text, box, None, outline=outline).size
+        assert width <= box[0] and height <= box[1] and (width >= 0.9 * box[0] or height >= 0.9 * box[1])

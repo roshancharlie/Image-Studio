@@ -1,3 +1,4 @@
+from .ads import make_ad
 from .annotate import annotate, draw, split, to_review
 from .background import remove_background
 from .blur import blur
@@ -18,9 +19,9 @@ from .track import track
 from .video import read_video
 
 __all__ = [
-    "Crossings", "Detections", "Exposure", "Moderation", "Scene", "Speed", "Text", "adjust", "annotate", "area",
-    "blur", "calibrate", "classify", "count_crossings", "detect", "detect_faces", "draw", "encode", "erase",
-    "exposure", "find_duplicates", "in_zone", "load", "match_face", "moderate", "paths", "read_coco", "read_text",
+    "Crossings", "Detections", "Exposure", "Moderation", "Scene", "Speed", "Text", "adjust", "annotate", "area", "blur",
+    "calibrate", "classify", "count_crossings", "detect", "detect_faces", "draw", "encode", "erase", "exposure",
+    "find_duplicates", "in_zone", "load", "make_ad", "match_face", "moderate", "paths", "read_coco", "read_text",
     "read_video", "read_yolo", "remove_background", "same_person", "save", "scenes", "sharpness", "speed", "split",
     "time_in_zone", "to_review", "track", "upscale", "watermark", "write_coco", "write_yolo",
 ]

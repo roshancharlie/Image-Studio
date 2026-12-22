@@ -145,6 +145,30 @@ ims.upscale("small.jpg", scale=4).save("large.png")
   256x256 at x4 (about 2 s each). A 640x480 photo takes about 20 s at x2 and 13 s at x4. The result is held in memory
   as 32-bit numbers, so x4 of a 12-megapixel photo needs about 3 GB.
 
+## Make ads
+
+`ims.make_ad(product, background="white", logo=None, text=None, sizes=ims.ads.SIZES, font=None) -> dict`
+Lays out the real product, a logo and a text in each ad size, and returns `{name: RGB image}`. Nothing is redrawn: a
+product photo without transparency is cut out with `remove_background`, a transparent one is used as it is. The default
+sizes are square 1080x1080, portrait 1080x1350, story 1080x1920 and landscape 1200x628; pass your own as
+`{"name": (width, height)}`.
+
+```python
+ads = ims.make_ad("bottle.jpg", "beach.jpg", logo="logo.png", text="SUMMER SALE\n50% OFF")
+for name, ad in ads.items():
+    ims.save(ad, f"ad-{name}.jpg")
+```
+
+- `background` is a colour ("white", "#1e3c78", (30, 60, 120)) or an image, cropped around its centre to each size.
+- The logo goes top left, the product in the middle. Each line of text is 8% of the height, or less when it is wide.
+  Everything stays 5% of the shorter side away from the edges.
+- The text goes as low and as centred as it stays readable, in black or white, never over the product or the logo. It
+  is readable when, behind each letter, under 10% of the pixels have less than 3:1 contrast with it. On 152 photos that
+  rule never let through text that OCR could not read back. The usual rule, the contrast with the average colour, let
+  through 3% unreadable. Where no place passes, the text gets a half-dark box behind it (at least 4:1 contrast).
+- The logo's readability is not checked. The built-in font covers Latin letters only: pass a .ttf file as `font` for
+  other scripts.
+
 ## Check quality
 
 `ims.sharpness(image) -> float`

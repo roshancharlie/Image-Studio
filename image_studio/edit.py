@@ -3,9 +3,9 @@ import io
 from os import PathLike
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageEnhance, ImageFont, ImageOps
+from PIL import Image, ImageEnhance, ImageOps
 
-from .image import ImageInput, flatten, load, to_rgb
+from .image import ImageInput, flatten, load, text_image, to_rgb
 
 _POSITIONS = {
     "top-left": (0, 0), "top-right": (1, 0), "center": (0.5, 0.5), "bottom-left": (0, 1), "bottom-right": (1, 1),
@@ -65,7 +65,7 @@ def watermark(
     photo = to_rgb(load(image))
     box = (max(1, round(photo.width * size)), max(1, round(photo.height * size)))
     if logo is None:
-        mark = _draw_text(text, box, font)
+        mark = text_image(text, box, font)
     else:
         mark = ImageOps.contain(to_rgb(load(logo)).convert("RGBA"), box)
     mark.putalpha(mark.getchannel("A").point(lambda alpha: round(alpha * opacity)))
@@ -79,19 +79,3 @@ def watermark(
     result.alpha_composite(mark, (max(0, x), max(0, y)))
     return result.convert(photo.mode)
 
-
-def _draw_text(text: str, box: tuple[int, int], font: str | PathLike | None) -> Image.Image:
-    """White text with a dark outline, readable on any photo, as large as fits in `box`."""
-    def measure(size):
-        face = ImageFont.truetype(font, size) if font else ImageFont.load_default(size)
-        stroke = max(1, round(size / 25))
-        return face, stroke, ImageDraw.Draw(Image.new("L", (1, 1))).textbbox((0, 0), text, face, stroke_width=stroke)
-
-    left, top, right, bottom = measure(100)[2]
-    if right <= left or bottom <= top or not text.strip():
-        raise ValueError("text is empty")
-    face, stroke, bounds = measure(max(1, 100 * min(box[0] / (right - left), box[1] / (bottom - top))))
-    left, top, right, bottom = (round(edge) for edge in bounds)
-    mark = Image.new("RGBA", (right - left, bottom - top))
-    ImageDraw.Draw(mark).text((-left, -top), text, "white", face, stroke_width=stroke, stroke_fill="black")
-    return mark

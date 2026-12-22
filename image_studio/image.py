@@ -4,7 +4,7 @@ from os import PathLike
 from pathlib import Path
 
 import numpy as np
-from PIL import ExifTags, Image, ImageCms, ImageOps
+from PIL import ExifTags, Image, ImageCms, ImageDraw, ImageFont, ImageOps
 
 ImageInput = str | PathLike | bytes | Image.Image | np.ndarray
 
@@ -93,3 +93,27 @@ def regions(mask: np.ndarray) -> list[np.ndarray]:
     order = np.argsort(labels, kind="stable")
     groups = np.split(order, np.flatnonzero(np.diff(labels[order])) + 1) if len(order) else []
     return [np.concatenate([np.stack([starts[g], rows[g]], 1), np.stack([ends[g] - 1, rows[g]], 1)]) for g in groups]
+
+
+def text_image(
+    text: str, box: tuple[int, int], font: str | PathLike | None, fill="white", outline: str | tuple | None = "black"
+) -> Image.Image:
+    """The text on a transparent image as large as fits in `box`, with an outline unless `outline` is None."""
+    def measure(size):
+        face = ImageFont.truetype(font, size) if font else ImageFont.load_default(size)
+        stroke = max(1, round(size / 25)) if outline else 0
+        return face, stroke, ImageDraw.Draw(Image.new("L", (1, 1))).textbbox((0, 0), text, face, stroke_width=stroke)
+
+    left, top, right, bottom = measure(100)[2]
+    if right <= left or bottom <= top or not text.strip():
+        raise ValueError("text is empty")
+    size = 100 * min(box[0] / (right - left), box[1] / (bottom - top))
+    while True:  # text does not grow exactly with the font size (line gaps, hinting): shrink until it fits
+        face, stroke, bounds = measure(max(1, size))
+        left, top, right, bottom = (round(edge) for edge in bounds)
+        if size <= 1 or (right - left <= box[0] and bottom - top <= box[1]):
+            break
+        size = min(size - 1, size * min(box[0] / (right - left), box[1] / (bottom - top)))
+    mark = Image.new("RGBA", (right - left, bottom - top))
+    ImageDraw.Draw(mark).text((-left, -top), text, fill, face, stroke_width=stroke, stroke_fill=outline)
+    return mark
