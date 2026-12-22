@@ -36,6 +36,7 @@ def test_clip_tokenizer_lowercases_and_merges_learned_pairs_first(tiny_tokenizer
 def test_gemma_tokenizer_marks_spaces_and_spells_unknown_letters_as_bytes(tiny_tokenizers):
     assert classify._gemma_ids("a b!") == [4, 5, 6, 1]  # "a▁", "b", "!" as a byte, end
     assert classify._gemma_ids("é") == [7, 8, 1]  # two UTF-8 bytes
+    assert classify._gemma_ids("A B!") == [4, 5, 6, 1]  # lowercased first, as SigLIP 2 was trained
 
 
 def test_classify_puts_the_best_label_first(monkeypatch, tiny_tokenizers):

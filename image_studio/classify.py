@@ -173,10 +173,12 @@ def _gemma_vocabulary() -> tuple[dict[str, int], dict[tuple[str, str], int]]:
 
 
 def _gemma_ids(text: str) -> list[int]:
-    """SigLIP 2's Gemma BPE: spaces become "▁", unknown letters become their bytes, and it ends with <eos>."""
+    """SigLIP 2's Gemma BPE: spaces become "▁", unknown letters become their bytes, and it ends with <eos>.
+
+    SigLIP 2 was trained on lowercase text; capitals cost 9 points on ImageNet (transformers issue 49139)."""
     vocabulary, ranks = _gemma_vocabulary()
     ids = []
-    for part in _merge(list(text.replace(" ", "▁")), ranks):
+    for part in _merge(list(text.lower().replace(" ", "▁")), ranks):
         known = part in vocabulary
         ids += [vocabulary[part]] if known else [vocabulary[f"<0x{b:02X}>"] for b in part.encode("utf-8")]
     return ids + [1]
