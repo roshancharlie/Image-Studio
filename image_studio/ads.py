@@ -93,6 +93,11 @@ def _layout(item, scene, objects, mark, text, size, font, shadow) -> Image.Image
     return canvas.convert("RGB")
 
 
+def _luminance(pixels: np.ndarray) -> np.ndarray:
+    """WCAG relative luminance, 0 to 1, of uint8 RGB(A) pixels."""
+    return _LINEAR[pixels[..., :3]] @ np.float32([0.2126, 0.7152, 0.0722])
+
+
 def _fit(photo: Image.Image, objects: np.ndarray, size: tuple[int, int]) -> Image.Image:
     """Crop to the shape of `size` where the most box area is kept, nearest the centre on a tie, then resize.
     On 150 COCO photos the largest object stayed whole in 73% of square crops (centre crop: 51%), story 52% (25%)."""
@@ -120,7 +125,7 @@ def _put_logo(canvas: Image.Image, logo: Image.Image, x: int, y: int) -> None:
     step = max(1, logo.height // 2)  # cells about a letter wide
     cells = [(near[:, i:i + step].sum(), solid[:, i:i + step].sum()) for i in range(0, logo.width, step)]
     if max((a / b for a, b in cells if b), default=0) >= _MAX_LOW:
-        dark = (_LINEAR[np.asarray(logo)[..., :3]] @ np.float32([0.2126, 0.7152, 0.0722]))[solid].mean() < 0.3
+        dark = _luminance(np.asarray(logo))[solid].mean() < 0.3
         pad = logo.height // 4
         plate = Image.new("RGBA", canvas.size)
         ImageDraw.Draw(plate).rounded_rectangle(
@@ -148,7 +153,7 @@ def _place_text(canvas: Image.Image, text, font, safe, gap, tall, lines, taken) 
     if shape.height / lines < 0.03 * height:
         raise ValueError(f"text is too long for a {width}x{height} ad: shorten it or break it into lines")
     w, h = shape.size
-    lum = _LINEAR[np.asarray(canvas.convert("RGB").crop(safe))] @ np.float32([0.2126, 0.7152, 0.0722])  # text stays in
+    lum = _luminance(np.asarray(canvas.convert("RGB").crop(safe)))  # the text stays inside `safe`
     # WCAG contrast is below 3:1 for white text where luminance is above 0.30, for black text where it is below 0.10.
     counts = {
         colour: np.pad(low.cumsum(0, np.int32).cumsum(1, np.int32), ((1, 0), (1, 0)))
@@ -167,7 +172,7 @@ def _place_text(canvas: Image.Image, text, font, safe, gap, tall, lines, taken) 
     spots = []
     for y in sorted({*range(bottom - h, top, -max(1, h // 4)), top}, reverse=True):
         for x in sorted({*range(left, right - w + 1, max(1, w // 8)), middle}):
-            if any(x < right and left < x + w and y < bottom and top < y + h for left, top, right, bottom in taken):
+            if any(x < box[2] and box[0] < x + w and y < box[3] and box[1] < y + h for box in taken):
                 continue
             share, colour = min((worst(sums, x, y), colour) for colour, sums in counts.items())
             spots.append((share, colour, x, y))
