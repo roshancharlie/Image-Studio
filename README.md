@@ -180,6 +180,45 @@ ims.blur("street.jpg", faces.boxes, style="pixelate").save("safe.jpg")
 - Small or hidden objects are missed most often.
 - An object outside the 80 classes can get the nearest name. Number plates are not covered.
 
+## Match faces and people
+
+`ims.match_face(image, gallery, min_score=0.6) -> Detections`
+Finds the faces in `image` and names the ones that match a person in `gallery`, a dict of name to one or more photos of
+that person. Each face gets the best match's name, "unknown" when nobody in the gallery matches, or "unsure" when the
+face is too small (under 15 pixels between the eyes) or too unclear to judge. `scores` are the similarities to the best
+match, from -1 to 1; 0.30 and above counts as a match. Nothing is stored: the gallery is read on every call.
+
+```python
+gallery = {"Asha": ["asha-1.jpg", "asha-2.jpg"], "Ravi": "ravi.jpg"}
+found = ims.match_face("team-photo.jpg", gallery)
+for box, name, score in zip(found.boxes, found.labels, found.scores):
+    print(name, round(float(score), 2))
+```
+
+- Gallery photos must show a clear face; one that is too small or unclear is refused with an error, since it would
+  give wrong matches later. Several photos per person, from different days, make matches more reliable.
+- On 2,400 hard pairs (turned heads and age gaps, from CPLFW and CALFW), it was right for 95%. At the 0.30 cut, 0.5%
+  of pairs of strangers matched and 89% of real pairs did. Front-facing photos do better. OpenCV's SFace scored 90% on
+  the same pairs.
+- Face recognition is biometric data, which laws such as the GDPR restrict. Collect gallery photos only with consent.
+- About 0.25 s per photo on a laptop CPU, after a first call that loads the model.
+
+`ims.same_person(a, b) -> float`
+How alike two pictures of whole people are, from -1 to 1, by build and clothes, without using the face. Give it crops
+of one person each, such as boxes from `detect`, taken in different frames or by different cameras.
+
+```python
+people = ims.detect(frame, "person")
+a, b = (frame.crop(tuple(box)) for box in people.boxes[:2])
+print(ims.same_person(a, b))
+```
+
+- 0.44 and above counts as the same person. On VIPeR (632 people, each seen by two cameras, not used in training), 1%
+  of pairs of strangers reached 0.44 and 70% of real pairs did. Picking the closest of all 632 found the right person
+  first for 47%, and among the top five for 67%.
+- Clothes count for a lot: the same person in a different coat scores low, and two people in similar clothes can score
+  high. Use it to link sightings within a day, not to recognise someone.
+
 ## Moderate sexual content
 
 `ims.moderate(image) -> Moderation(level, low, medium, high)`
@@ -453,6 +492,8 @@ The code is Apache 2.0. The models keep their own licences.
 | SigLIP 2 base ([ONNX copy by onnx-community](https://huggingface.co/onnx-community/siglip2-base-patch16-224-ONNX)) | `classify` (heavy) | Apache 2.0 |
 | PP-OCRv6 small detection and recognition, and its character list | `read_text` | Apache 2.0 |
 | PP-OCRv5 Devanagari recognition, and its character list | `read_text(script="devanagari")` | Apache 2.0 |
+| AdaFace IR50 WebFace4M ([ONNX conversion](https://huggingface.co/roshanmlds/adaface-ir50-webface4m-onnx)) | `match_face` | none given; follow WebFace4M's terms (research only) |
+| Youtu ReID baseline (OpenCV Zoo) | `same_person` | Apache 2.0 |
 | MI-GAN 512 Places2 pipeline | `erase` (light) | MIT |
 | RealPLKSR x2, x4 ([ONNX copy by darktable](https://huggingface.co/darktable-org/upscale-realplksr-onnx)) | `upscale` | MIT |
 | Big LaMa ([ONNX copy by Carve](https://huggingface.co/Carve/LaMa-ONNX)) | `erase` (heavy) | Apache 2.0 |
@@ -460,6 +501,11 @@ The code is Apache 2.0. The models keep their own licences.
 ISNet and BiRefNet were trained on data that includes sets licensed for non-commercial use only (DIS5K). BiRefNet's author
 [considers commercial use of the weights allowed](https://github.com/ZhengPeng7/BiRefNet#commercial-use-of-the-released-weights),
 and says that is not legal advice. Check this for your own case before selling a product built on either model.
+
+AdaFace's authors give no licence for its weights and ask users to follow the licence of the training data,
+WebFace4M, which allows non-commercial research only. Youtu ReID is labelled Apache 2.0 but was trained on Market-1501,
+DukeMTMC, CUHK03 and MSMT17, which are research sets; Duke withdrew DukeMTMC in 2019 over the consent of the people
+filmed. Check both before using these functions in a product.
 
 LaMa's code is Apache 2.0. Whether that also covers its weights, which were trained on Places2 (a dataset for research
 and education), [has been asked but not answered](https://github.com/advimman/lama/issues/376). MI-GAN's authors

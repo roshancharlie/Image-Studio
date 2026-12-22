@@ -53,15 +53,20 @@ def detect(
 
 def detect_faces(image: ImageInput, min_score: float = 0.6) -> Detections:
     """Find faces from about 10 pixels wide. It says where a face is, never whose it is."""
-    photo = flatten(to_rgb(load(image)))
+    boxes, scores, _ = _faces(flatten(to_rgb(load(image))), min_score)
+    return Detections(boxes, scores, ["face"] * len(scores))
+
+
+def _faces(photo: Image.Image, min_score: float) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Boxes, scores and five points per face: the eyes, the nose tip and the mouth corners, left to right."""
     # The model knows faces of 10 to 300 pixels: the small copy finds close-ups, the large one finds a crowd.
     found = [_faces_at(photo, side, min_score) for side in (640, min(1920, 2 * max(photo.size)))]
-    boxes, scores = (np.concatenate(parts) for parts in zip(*found))
+    boxes, scores, points = (np.concatenate(parts) for parts in zip(*found))
     keep = _drop_overlaps(boxes, scores)
-    return Detections(boxes[keep], scores[keep], ["face"] * len(keep))
+    return boxes[keep], scores[keep], points[keep]
 
 
-def _faces_at(photo: Image.Image, longest_side: int, min_score: float) -> tuple[np.ndarray, np.ndarray]:
+def _faces_at(photo: Image.Image, longest_side: int, min_score: float) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     resized = ImageOps.contain(photo, (longest_side, longest_side), Image.Resampling.BILINEAR)
     width, height = resized.size
     # The model halves the image five times, so both sides must be multiples of 32. It expects BGR, 0 to 255.
@@ -71,7 +76,7 @@ def _faces_at(photo: Image.Image, longest_side: int, min_score: float) -> tuple[
     names = [output.name for output in net.get_outputs()]
     out = dict(zip(names, net.run(None, {net.get_inputs()[0].name: padded.transpose(2, 0, 1)[None]})))
 
-    boxes, scores = [], []
+    boxes, scores, points = [], [], []
     for stride in (8, 16, 32):
         score = np.sqrt(out[f"cls_{stride}"].clip(0, 1) * out[f"obj_{stride}"].clip(0, 1))[0, :, 0]
         keep = np.flatnonzero(score >= min_score)
@@ -81,9 +86,11 @@ def _faces_at(photo: Image.Image, longest_side: int, min_score: float) -> tuple[
         half = np.exp(offset[:, 2:]) * stride / 2
         boxes.append(np.hstack([center - half, center + half]))
         scores.append(score[keep])
-    scale = np.tile(np.divide(photo.size, resized.size), 2)
-    corners = np.concatenate(boxes) * scale
-    return corners.clip(0, np.tile(photo.size, 2)), np.concatenate(scores)
+        cell = np.stack([column, row], axis=1)[:, None]
+        points.append((cell + out[f"kps_{stride}"][0, keep].reshape(-1, 5, 2)) * stride)
+    scale = np.divide(photo.size, resized.size)
+    corners = np.concatenate(boxes) * np.tile(scale, 2)
+    return corners.clip(0, np.tile(photo.size, 2)), np.concatenate(scores), np.concatenate(points) * scale
 
 
 def _drop_overlaps(boxes: np.ndarray, scores: np.ndarray, limit: float = 0.3) -> list[int]:

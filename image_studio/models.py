@@ -143,6 +143,17 @@ MODELS = {
         "sha256": "1faef5301d78db7dda502fe59966957ec4b79dd64e16f03ed96913c7a4eb68d6",
         "licence": "Apache-2.0",
     },
+    "adaface": {
+        "url": "https://huggingface.co/roshanmlds/adaface-ir50-webface4m-onnx/resolve/"
+        "acb4590c1818c7c76831081460de388ebcd8654c/adaface_ir50_webface4m.onnx",
+        "sha256": "e7bdd024abf2e868d22a079cc75d753083ee8f829c7c452ed3823e7306a8bcba",
+        "licence": "research only (WebFace4M terms)",
+    },
+    "youtu-reid": {
+        "url": f"{_OPENCV_ZOO}/person_reid_youtureid/person_reid_youtu_2021nov.onnx",
+        "sha256": "0579683334d4b9440221606dcb461656dd0dc64143b18f48faedaced9b4f580d",
+        "licence": "Apache-2.0",
+    },
     "yunet": {
         "url": f"{_OPENCV_ZOO}/face_detection_yunet/face_detection_yunet_2026may.onnx",
         "sha256": "ebafce4e3c118d6554634be5c27ab333b4c047a9a8c3faf1d7cf93101c22f0f0",

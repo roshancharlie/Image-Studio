@@ -66,10 +66,12 @@ def test_faces_are_found_once_and_in_the_right_place(monkeypatch):
             hit = ((red == 255) & (green == 0) & (blue == 0)).astype(np.float32).reshape(1, -1, 1)
             hit = hit if stride == 32 else hit * 0
             offset = np.zeros((1, hit.size, 4), np.float32) + [0.5, 0.5, 0, 0]  # a box as large as the cell
-            outputs += [hit, hit, offset]
+            points = np.zeros((1, hit.size, 10), np.float32) + [0, 0, 1, 0, 0.5, 0.5, 0, 1, 1, 1]  # corners and centre
+            outputs += [hit, hit, offset, points]
         return outputs
 
-    fake_model(monkeypatch, run, outputs=[f"{n}_{s}" for s in (8, 16, 32) for n in ("cls", "obj", "bbox")])
+    names = [f"{n}_{s}" for s in (8, 16, 32) for n in ("cls", "obj", "bbox", "kps")]
+    fake_model(monkeypatch, run, outputs=names)
     image = np.zeros((700, 1280, 3), np.uint8)
     image[128:192, 640:704, 0] = 255
 
@@ -78,6 +80,9 @@ def test_faces_are_found_once_and_in_the_right_place(monkeypatch):
     small = found.boxes[(found.boxes[:, 2] - found.boxes[:, 0]).argmax()]
     assert small.tolist() == [640, 128, 704, 192] and set(found.labels) == {"face"}
     assert ims.detect_faces(np.zeros((50, 40, 3), np.uint8)).boxes.shape == (0, 4)
+    boxes, _, points = detection._faces(Image.fromarray(image), 0.6)
+    at = (boxes[:, 2] - boxes[:, 0]).argmax()
+    assert points[at].tolist() == [[640, 128], [704, 128], [672, 160], [640, 192], [704, 192]]
 
 
 def test_drop_overlaps_keeps_the_best_and_the_separate():
