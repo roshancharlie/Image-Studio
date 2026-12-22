@@ -73,6 +73,15 @@ MODELS = {
         "sha256": "5435fd747c9e0efe15a96d0b378d5bd157e9492ed8fd80edf08f30d02fa24634",
         "licence": "Apache-2.0",
     },
+    # No PP-OCRv6 model reads Devanagari; this is the newest that does.
+    "ppocr-rec-devanagari": {
+        "url": (
+            "https://huggingface.co/PaddlePaddle/devanagari_PP-OCRv5_mobile_rec_onnx/resolve/"
+            "251aec19e36739540d35e2cc943f6aa7503b98e5/inference.onnx"
+        ),
+        "sha256": "cb789212ce96c69d3e74728ae4309d179281d68cb3945d0616b67cafab41c986",
+        "licence": "Apache-2.0",
+    },
     "yunet": {
         "url": f"{_OPENCV_ZOO}/face_detection_yunet/face_detection_yunet_2026may.onnx",
         "sha256": "ebafce4e3c118d6554634be5c27ab333b4c047a9a8c3faf1d7cf93101c22f0f0",
@@ -151,6 +160,7 @@ def session(name: str):
     available = onnxruntime.get_available_providers()
     providers = [p for p in ("CUDAExecutionProvider", "CPUExecutionProvider") if p in available]
     options = onnxruntime.SessionOptions()
+    options.log_severity_level = 3  # errors only: some exported models warn about unused weights on every load
     options.enable_cpu_mem_arena = False  # BiRefNet lite: 6.6 GB peak instead of 12.5, and memory is given back
     # Idle threads of one model would slow the next: detect + detect_faces take 0.17 s instead of 0.9.
     options.add_session_config_entry("session.intra_op.allow_spinning", "0")

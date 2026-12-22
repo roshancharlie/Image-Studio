@@ -8,9 +8,9 @@ import image_studio as ims
 from image_studio import ocr
 
 
-def chances_for(text, sure):
+def chances_for(text, sure, characters="ocr_characters.txt"):
     """Recognizer output that spells `text`, with a blank after each letter so that doubled letters survive."""
-    characters = ocr._characters()
+    characters = ocr._characters(characters)
     steps = []
     for letter in text:
         steps += [characters.index(letter), 0]
@@ -32,13 +32,19 @@ def models(monkeypatch):
         assert pixels.shape == (1, 3, 320, 640)
         return [chance[None, None]]
 
+    monkeypatch.setattr(ocr, "_SHORTEST", 320)  # the page is used at its own size
+
     sure = {"value": 0.9}
 
     def recognizer(pixels):
         assert pixels.shape[2] == 48 and pixels.shape[3] >= 320
         return [np.stack([chances_for("Hello", sure["value"])] * len(pixels))]
 
-    nets = {"ppocr-det": detector, "ppocr-rec": recognizer}
+    def hindi(pixels):
+        line = chances_for("नमस्ते", sure["value"], "ocr_characters_devanagari.txt")
+        return [np.stack([line] * len(pixels))]
+
+    nets = {"ppocr-det": detector, "ppocr-rec": recognizer, "ppocr-rec-devanagari": hindi}
     monkeypatch.setattr(ocr, "session", lambda name: SimpleNamespace(
         get_inputs=lambda: [SimpleNamespace(name="x")], run=lambda names, inputs: nets[name](inputs["x"])))
     return sure
@@ -62,6 +68,27 @@ def test_read_text_drops_unsure_lines(models):
     found = ims.read_text(Image.new("RGB", (640, 320)))
     assert found.texts == [] and found.boxes.shape == (0, 4, 2)
     assert len(ims.read_text(Image.new("RGB", (640, 320)), min_score=0.3).texts) == 3
+
+
+def test_read_text_reads_devanagari_with_its_own_model(models):
+    assert ims.read_text(Image.new("RGB", (640, 320)), script="devanagari").texts == ["नमस्ते"] * 3
+    with pytest.raises(ValueError, match="script"):
+        ims.read_text(Image.new("RGB", (640, 320)), script="hindi")
+
+
+def test_small_images_are_enlarged_and_large_ones_shrunk(monkeypatch):
+    seen = []
+
+    def detector(pixels):
+        seen.append(pixels.shape[2:])
+        return [np.zeros((1, 1, *pixels.shape[2:]), np.float32)]
+
+    monkeypatch.setattr(ocr, "session", lambda name: SimpleNamespace(
+        get_inputs=lambda: [SimpleNamespace(name="x")], run=lambda names, inputs: detector(inputs["x"])))
+    ocr._find_lines(Image.new("RGB", (300, 100)))
+    ocr._find_lines(Image.new("RGB", (8000, 1000)))
+    ocr._find_lines(Image.new("RGB", (1000, 500)))
+    assert seen == [(192, 608), (512, 4000), (736, 1472)]  # (height, width), multiples of 32; at most twice as large
 
 
 def test_regions_joins_diagonal_neighbours_only():
@@ -98,7 +125,9 @@ def test_tall_lines_are_turned_to_lie_flat():
     assert tall.size == (100, 20)
 
 
-def test_character_list_matches_the_model():
-    characters = ocr._characters()
+def test_character_lists_match_the_models():
+    characters = ocr._characters("ocr_characters.txt")
     assert len(characters) == 18710  # the recognizer's output size: no letter, 18,708 characters, space
     assert characters[0] == "" and characters[-1] == " " and "A" in characters
+    devanagari = ocr._characters("ocr_characters_devanagari.txt")
+    assert len(devanagari) == 570 and "क" in devanagari and "A" in devanagari

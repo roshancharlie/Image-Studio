@@ -161,7 +161,7 @@ if result.medium > 0.5:
 
 ## Read text
 
-`ims.read_text(image, min_score=0.5) -> Text(boxes, texts, scores)`
+`ims.read_text(image, min_score=0.5, script="default") -> Text(boxes, texts, scores)`
 Finds the lines of text and reads each one. `texts` holds one string per line, in reading order: top to bottom, left to
 right. `boxes` is (n, 4, 2): the four corners of each line, clockwise from the top left, so slanted lines fit.
 `scores` (0 to 1) say how sure it is of each line; lines below `min_score` are left out.
@@ -171,11 +171,17 @@ found = ims.read_text("receipt.jpg")
 print("\n".join(found.texts))             # one string per line of text
 for corners, text in zip(found.boxes, found.texts):
     print(corners[0], text)                # top-left corner (x, y) and the line
+
+hindi = ims.read_text("notice.jpg", script="devanagari")
 ```
 
-- Reads Chinese, Japanese, and languages written in Latin or Greek letters. Not Hindi or other Indian scripts.
+- `script="default"` reads Chinese, Japanese, and languages written in Latin or Greek letters. `script="devanagari"`
+  reads Hindi, Marathi, Nepali and Sanskrit, and English words among them. Other Indian scripts are not covered.
 - Printed text works best. On 100 receipts (CORD) 84% of the words it returned were right and it found 83% of the
-  words. On 500 street photos (ICDAR 2015) those were 48% and 60%.
+  words. On 500 street photos (ICDAR 2015) those were 49% and 61%.
+- On printed Indian documents ([Sarvam Indic OCR Bench](https://huggingface.co/datasets/sarvamai/indic-ocr-bench), 51
+  text blocks each) the share of wrong letters was 18% for Hindi, 11% Marathi, 9% Nepali and 18% Sanskrit. Old scans
+  and tables account for much of it. English blocks read with the default script: 0.3%. The default script gets 83% of Hindi letters wrong.
 - On a laptop CPU: about 0.3 s for a 1280x720 photo, 8 s and 2.3 GB for a 12 MP phone photo. Photos are shrunk to at
   most 4000 pixels. When the text is large, shrink the photo yourself: at about 1900 pixels it takes under 1 s.
 - Text turned upside down is not read. Tables and page layout are not handled: you get lines, not cells or columns.
@@ -371,6 +377,7 @@ The code is Apache 2.0. The models keep their own licences.
 | YuNet | `detect_faces` | MIT |
 | Freepik NSFW detector ([ONNX copy by doppeltilde](https://huggingface.co/doppeltilde/nsfw_image_detector-ONNX)) | `moderate` | MIT |
 | PP-OCRv6 small detection and recognition, and its character list | `read_text` | Apache 2.0 |
+| PP-OCRv5 Devanagari recognition, and its character list | `read_text(script="devanagari")` | Apache 2.0 |
 
 ISNet and BiRefNet were trained on data that includes sets licensed for non-commercial use only (DIS5K). BiRefNet's author
 [considers commercial use of the weights allowed](https://github.com/ZhengPeng7/BiRefNet#commercial-use-of-the-released-weights),

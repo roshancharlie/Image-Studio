@@ -15,7 +15,13 @@ _THRESHOLD = 0.3  # a pixel belongs to text above this
 _BOX_SCORE = 0.6  # a line is kept when the average inside its box is above this
 _GROW = 1.5  # the model marks the middle of a line; this widens the box back to the letters
 _LONGEST = 4000  # larger photos are shrunk to this before looking for lines
+_SHORTEST = 736  # smaller images are enlarged towards this, at most twice, so that small letters are found
 _HEIGHT = 48  # the recognizer reads lines of this height
+# Recognizer and its character list (from PaddleOCR, Apache 2.0) for each script.
+_SCRIPTS = {
+    "default": ("ppocr-rec", "ocr_characters.txt"),
+    "devanagari": ("ppocr-rec-devanagari", "ocr_characters_devanagari.txt"),
+}
 
 
 @dataclass
@@ -26,18 +32,22 @@ class Text:
     scores: np.ndarray  # (n,): 0 to 1, how sure the recognizer is of the line
 
 
-def read_text(image: ImageInput, min_score: float = 0.5) -> Text:
-    """Read printed text in Chinese, Japanese, and languages written in Latin or Greek letters. Not Hindi."""
+def read_text(image: ImageInput, min_score: float = 0.5, script: str = "default") -> Text:
+    """Read printed text. "default" reads Chinese, Japanese, and languages in Latin or Greek letters.
+    "devanagari" reads Hindi, Marathi, Nepali and Sanskrit, and English words among them."""
+    if script not in _SCRIPTS:
+        raise ValueError(f"script must be one of {list(_SCRIPTS)}, not {script!r}")
     photo = flatten(to_rgb(load(image)))
     boxes = _find_lines(photo)
-    texts, scores = _recognize([_crop(photo, box) for box in boxes])
+    texts, scores = _recognize([_crop(photo, box) for box in boxes], *_SCRIPTS[script])
     keep = [i for i in range(len(boxes)) if scores[i] >= min_score and texts[i].strip()]
     return Text(boxes[keep].reshape(-1, 4, 2), [texts[i] for i in keep], scores[keep])
 
 
 def _find_lines(photo: Image.Image) -> np.ndarray:
     width, height = photo.size
-    scale = min(1, _LONGEST / max(width, height))
+    # More than double makes a single big line too blurry to find: on English blocks 0.3% wrong letters instead of 1.3%.
+    scale = min(max(1, min(2, _SHORTEST / min(width, height))), _LONGEST / max(width, height))
     # The model halves the image five times, so both sides must be multiples of 32.
     size = [max(32, round(side * scale / 32) * 32) for side in (width, height)]
     pixels = np.asarray(photo.resize(size, Image.Resampling.BILINEAR), np.float32) / 255
@@ -175,16 +185,16 @@ def _crop(photo: Image.Image, box: np.ndarray) -> Image.Image:
     return line.transpose(Image.Transpose.ROTATE_90) if height >= 1.5 * width else line
 
 
-@lru_cache(maxsize=1)
-def _characters() -> list[str]:
-    # The recognizer's character list from PP-OCRv6 (Apache 2.0). Number 0 means "no letter here", the last one a space.
-    return ["", *files(__package__).joinpath("ocr_characters.txt").read_text("utf-8").split("\n")[:-1], " "]
+@lru_cache(maxsize=None)
+def _characters(name: str) -> list[str]:
+    """The recognizer's outputs: number 0 means "no letter here", the last one is a space."""
+    return ["", *files(__package__).joinpath(name).read_text("utf-8").split("\n")[:-1], " "]
 
 
-def _recognize(lines: list[Image.Image], batch: int = 6) -> tuple[list[str], np.ndarray]:
+def _recognize(lines: list[Image.Image], model: str, characters: str, batch: int = 6) -> tuple[list[str], np.ndarray]:
     texts, scores = [""] * len(lines), np.zeros(len(lines))
-    net = session("ppocr-rec")
-    characters = _characters()
+    net = session(model)
+    characters = _characters(characters)
     # Lines of similar length go together, so that little of each batch is padding.
     order = sorted(range(len(lines)), key=lambda i: lines[i].width / lines[i].height)
     for start in range(0, len(order), batch):

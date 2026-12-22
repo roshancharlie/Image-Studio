@@ -22,4 +22,4 @@ dev = ["pytest", "av>=17.1"]
 packages = ["image_studio"]
 
 [tool.setuptools.package-data]
-image_studio = ["ocr_characters.txt"]
+image_studio = ["ocr_characters*.txt"]
