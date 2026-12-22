@@ -1,6 +1,7 @@
 from .annotate import annotate, draw, split, to_review
 from .background import remove_background
 from .blur import blur
+from .classify import Scene, classify, scenes
 from .count import Crossings, count_crossings, in_zone, paths, time_in_zone
 from .detect import Detections, detect, detect_faces
 from .edit import adjust, encode, save, watermark
@@ -14,9 +15,9 @@ from .track import track
 from .video import read_video
 
 __all__ = [
-    "Crossings", "Detections", "Exposure", "Moderation", "Speed", "Text", "adjust", "annotate", "area", "blur",
-    "calibrate", "count_crossings", "detect", "detect_faces", "draw", "encode", "exposure", "find_duplicates",
-    "in_zone", "load", "moderate", "paths", "read_coco", "read_text", "read_video", "read_yolo", "remove_background",
-    "save", "sharpness", "speed", "split", "time_in_zone", "to_review", "track", "watermark", "write_coco",
-    "write_yolo",
+    "Crossings", "Detections", "Exposure", "Moderation", "Scene", "Speed", "Text", "adjust", "annotate", "area", "blur",
+    "calibrate", "classify", "count_crossings", "detect", "detect_faces", "draw", "encode", "exposure",
+    "find_duplicates", "in_zone", "load", "moderate", "paths", "read_coco", "read_text", "read_video", "read_yolo",
+    "remove_background", "save", "scenes", "sharpness", "speed", "split", "time_in_zone", "to_review", "track",
+    "watermark", "write_coco", "write_yolo",
 ]

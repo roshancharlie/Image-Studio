@@ -159,6 +159,39 @@ if result.medium > 0.5:
   [Freepik's own test](https://huggingface.co/Freepik/nsfw_image_detector#model-performance-comparison), measured on the
   original model. This library uses a 16-bit ONNX copy.
 
+## Classify images
+
+`ims.classify(image, labels, quality="light") -> dict[str, float]`
+Scores each label you write against the image and returns them best first. The scores add up to 1, so the labels compete:
+include every answer you would accept, and a catch-all such as "something else" if the image may fit none.
+
+```python
+scores = ims.classify("tiger.jpg", ["beach", "office", "kitchen", "forest"])
+best = next(iter(scores))                 # "forest"
+print(scores)                             # {'forest': 0.89, 'office': 0.11, 'beach': 0.0, 'kitchen': 0.0}
+```
+
+- Light uses CLIP ViT-B/32 (downloads 300 MB), heavy SigLIP 2 base (785 MB). On 900 scene photos from SUN397 (397 kinds
+  of place) the right label came first for 65% with light and 74% with heavy. On a laptop CPU an image takes about
+  0.06 s light and 0.3 s heavy, and each new label 3 ms light and 28 ms heavy.
+- Each label is sent as "a photo of the beach.". A label that starts with "a", "an" or "the" keeps its own article.
+- Labels are cached, so calling it again with the same labels only looks at the new image.
+- English labels work best.
+
+`ims.scenes(frames, labels, quality="light", every=1.0) -> list[Scene(start, end, scores)]`
+Splits a video into scenes at hard cuts and classifies each scene. `frames` are (seconds, image) pairs: pass every frame,
+as `read_video` gives them without `fps`, because cuts are found between neighbouring frames. One frame per `every`
+seconds of each scene is classified, and the scores are averaged. `start` and `end` are the times of its first and last
+frame.
+
+```python
+for scene in ims.scenes(ims.read_video("holiday.mp4"), ["beach", "city street", "restaurant", "hotel room"]):
+    print(f"{scene.start:6.1f} to {scene.end:6.1f} s", next(iter(scene.scores)))
+```
+
+- Only hard cuts are found. Fades and dissolves are usually not split, and a scene shorter than 0.5 s joins the next.
+- A change of frame size counts as a cut, so joined clips of different sizes are split where they meet.
+
 ## Read text
 
 `ims.read_text(image, min_score=0.5, script="default") -> Text(boxes, texts, scores)`
@@ -376,6 +409,8 @@ The code is Apache 2.0. The models keep their own licences.
 | RF-DETR Nano, Large | `detect` | Apache 2.0 |
 | YuNet | `detect_faces` | MIT |
 | Freepik NSFW detector ([ONNX copy by doppeltilde](https://huggingface.co/doppeltilde/nsfw_image_detector-ONNX)) | `moderate` | MIT |
+| CLIP ViT-B/32 ([ONNX copy by Xenova](https://huggingface.co/Xenova/clip-vit-base-patch32)) | `classify` (light) | MIT |
+| SigLIP 2 base ([ONNX copy by onnx-community](https://huggingface.co/onnx-community/siglip2-base-patch16-224-ONNX)) | `classify` (heavy) | Apache 2.0 |
 | PP-OCRv6 small detection and recognition, and its character list | `read_text` | Apache 2.0 |
 | PP-OCRv5 Devanagari recognition, and its character list | `read_text(script="devanagari")` | Apache 2.0 |
 

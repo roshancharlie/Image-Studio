@@ -6,6 +6,7 @@ import shutil
 import tempfile
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from functools import lru_cache
 from http.client import HTTPException
@@ -24,6 +25,12 @@ _RF_DETR = (
 )
 _OPENCV_ZOO = (
     "https://media.githubusercontent.com/media/opencv/opencv_zoo/26cc381e4d2594bb9f47a26eb8fd96c94a13660d/models"
+)
+
+_CLIP = "https://huggingface.co/Xenova/clip-vit-base-patch32/resolve/6b7c523703ae26e39be4b03774966f8571c7f523"
+_SIGLIP = (
+    "https://huggingface.co/onnx-community/siglip2-base-patch16-224-ONNX/resolve/"
+    "dedd1e35000301332db9d8d769b3c0f9d5af72ad"
 )
 
 # The checksum pins the exact file.
@@ -82,6 +89,38 @@ MODELS = {
         "sha256": "cb789212ce96c69d3e74728ae4309d179281d68cb3945d0616b67cafab41c986",
         "licence": "Apache-2.0",
     },
+    # Light classifier: OpenAI CLIP ViT-B/32 in two parts, 16-bit.
+    "clip-image": {
+        "url": f"{_CLIP}/onnx/vision_model_fp16.onnx",
+        "sha256": "35c4e0fb0aeee527dcde1693520b214a34424a786babd530f35366bad5844efd",
+        "licence": "MIT",
+    },
+    "clip-text": {
+        "url": f"{_CLIP}/onnx/text_model_fp16.onnx",
+        "sha256": "df587ffbf248bf20d44fa6e16adc5ebc27ead691860e5333dbdaab5fd6bf3f6e",
+        "licence": "MIT",
+    },
+    "clip-merges": {
+        "url": f"{_CLIP}/merges.txt",
+        "sha256": "9fd691f7c8039210e0fced15865466c65820d09b63988b0174bfe25de299051a",
+        "licence": "MIT",
+    },
+    # Heavy classifier: Google SigLIP 2 base, 16-bit.
+    "siglip-image": {
+        "url": f"{_SIGLIP}/onnx/vision_model_fp16.onnx",
+        "sha256": "a1959f7bd3993a607e48839f6d01e25b876fe76afda301b028b78eef68aabd95",
+        "licence": "Apache-2.0",
+    },
+    "siglip-text": {
+        "url": f"{_SIGLIP}/onnx/text_model_fp16.onnx",
+        "sha256": "711da56ada0a4aa11c7dd3320df741081a3cae4f0ae1b5e5c6d5b294738d0eb0",
+        "licence": "Apache-2.0",
+    },
+    "siglip-tokenizer": {
+        "url": f"{_SIGLIP}/tokenizer.json",
+        "sha256": "cb9140fae3ac5122c972d37adf83e1248471a38147ad76f8215c8872c6fd8322",
+        "licence": "Apache-2.0",
+    },
     "yunet": {
         "url": f"{_OPENCV_ZOO}/face_detection_yunet/face_detection_yunet_2026may.onnx",
         "sha256": "ebafce4e3c118d6554634be5c27ab333b4c047a9a8c3faf1d7cf93101c22f0f0",
@@ -91,9 +130,9 @@ MODELS = {
 
 
 def fetch(name: str) -> Path:
-    """Return the local model file, downloading it on first use."""
+    """Return the local model or tokenizer file, downloading it on first use."""
     model = MODELS[name]
-    path = CACHE / f"{name}-{model['sha256'][:8]}.onnx"
+    path = CACHE / f"{name}-{model['sha256'][:8]}{Path(urllib.parse.urlsplit(model['url']).path).suffix}"
     if path.exists():
         return path
 
