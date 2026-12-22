@@ -244,3 +244,14 @@ def test_text_image_fits_its_box(text, box):
     for outline in ("black", None):
         width, height = text_image(text, box, None, outline=outline).size
         assert width <= box[0] and height <= box[1] and (width >= 0.9 * box[0] or height >= 0.9 * box[1])
+
+
+def test_text_image_refuses_scripts_it_would_draw_wrong(monkeypatch):
+    from PIL import features
+
+    from image_studio.image import text_image
+
+    monkeypatch.setattr(features, "check", lambda name: False)
+    with pytest.raises(ValueError, match="raqm"):
+        text_image("\u0928\u0908 \u0915\u093f\u0924\u093e\u092c", (300, 100), None)
+    assert text_image("SALE", (300, 100), None).size[0] > 0

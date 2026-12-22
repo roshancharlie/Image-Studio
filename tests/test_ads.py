@@ -6,6 +6,14 @@ import image_studio as ims
 from image_studio import ads
 
 
+@pytest.fixture(autouse=True)
+def no_objects(monkeypatch):
+    """Photo backgrounds go through detect; the tests run without models."""
+    nothing = ims.Detections(np.zeros((0, 4)), np.zeros(0), [])
+    monkeypatch.setattr(ads, "detect", lambda image: nothing)
+    monkeypatch.setattr(ads, "detect_faces", lambda image: nothing)
+
+
 def red_product():
     """A red square in the middle of a transparent image, like a cutout."""
     product = Image.new("RGBA", (200, 200))
@@ -75,6 +83,36 @@ def test_each_line_gets_its_own_height():
     one = np.ptp(text_rows_and_columns("white", "SALE")[0])
     two = np.ptp(text_rows_and_columns("white", "SALE\nSALE")[0])
     assert two > 1.8 * one
+
+
+def test_tall_ads_keep_everything_out_of_the_app_buttons():
+    logo = Image.new("RGB", (100, 50), (0, 0, 255))
+    image = ims.make_ad(red_product(), "white", logo=logo, text="SALE", sizes={"story": (1080, 1920)})["story"]
+    rows, columns = np.nonzero((np.asarray(image) != 255).any(axis=2))
+    assert rows.min() >= round(0.14 * 1920) and rows.max() < 1920 - round(0.35 * 1920)
+    assert columns.min() >= round(0.06 * 1080) and columns.max() < 1080 - round(0.06 * 1080)
+
+
+@pytest.mark.parametrize("shadow", [True, False])
+def test_shadow_is_grey_and_optional(shadow):
+    pixels = np.asarray(ims.make_ad(red_product(), "white", sizes={"square": (500, 500)}, shadow=shadow)["square"])
+    grey = (pixels[..., 0] == pixels[..., 1]) & (pixels[..., 1] == pixels[..., 2]) & (pixels[..., 0] < 250)
+    assert grey.any() == shadow
+
+
+@pytest.mark.parametrize("boxes, brightness", [([[1500, 200, 1900, 800]], 229), ([], 127)])
+def test_crop_keeps_the_objects_else_the_centre(boxes, brightness):
+    photo = Image.new("RGB", (2000, 1000))
+    photo.paste((255, 255, 255), (1000, 0, 2000, 1000))  # left half black, right half white
+    square = ads._fit(photo, np.array(boxes).reshape(-1, 4), (500, 500))
+    assert square.size == (500, 500) and abs(np.asarray(square).mean() - brightness) < 3
+
+
+@pytest.mark.parametrize("colour, plate", [((0, 0, 0), True), ((0, 0, 255), False)])
+def test_logo_gets_a_plate_only_where_it_melts_in(colour, plate):
+    logo = Image.new("RGB", (100, 50), colour)
+    image = ims.make_ad(red_product(), "black", logo=logo, sizes={"square": (1080, 1080)})["square"]
+    assert (np.asarray(image)[84, 44] > 150).all() == plate  # just left of the logo
 
 
 @pytest.mark.parametrize("arguments", [

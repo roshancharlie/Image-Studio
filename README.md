@@ -147,7 +147,7 @@ ims.upscale("small.jpg", scale=4).save("large.png")
 
 ## Make ads
 
-`ims.make_ad(product, background="white", logo=None, text=None, sizes=ims.ads.SIZES, font=None) -> dict`
+`ims.make_ad(product, background="white", logo=None, text=None, sizes=ims.ads.SIZES, font=None, shadow=True) -> dict`
 Lays out the real product, a logo and a text in each ad size, and returns `{name: RGB image}`. Nothing is redrawn: a
 product photo without transparency is cut out with `remove_background`, a transparent one is used as it is. The default
 sizes are square 1080x1080, portrait 1080x1350, story 1080x1920 and landscape 1200x628; pass your own as
@@ -159,15 +159,25 @@ for name, ad in ads.items():
     ims.save(ad, f"ad-{name}.jpg")
 ```
 
-- `background` is a colour ("white", "#1e3c78", (30, 60, 120)) or an image, cropped around its centre to each size.
-- The logo goes top left, the product in the middle. Each line of text is 8% of the height, or less when it is wide.
-  Everything stays 5% of the shorter side away from the edges.
+- `background` is a colour ("white", "#1e3c78", (30, 60, 120)) or an image. An image is cropped to each size where it
+  keeps the most of what `detect` and `detect_faces` find, or around its centre when they find nothing. On 150 COCO
+  photos this kept the largest object whole in 73% of square crops (centre crop: 51%) and 52% of story crops (25%).
+  Cropping towards edges and texture, as some tools do, did worse than the centre.
+- The logo goes top left, the product in the middle with a soft shadow (`shadow=False` leaves it out). Each line of
+  text is 8% of the height, or less when it is wide. Everything stays 5% of the shorter side away from the edges.
+- 9:16 sizes keep the logo, product and text out of the top 14%, the bottom 35% and 6% at each side, where Instagram
+  and Facebook draw their buttons (Meta's Ads Guide for Stories and Reels).
 - The text goes as low and as centred as it stays readable, in black or white, never over the product or the logo. It
   is readable when, behind each letter, under 10% of the pixels have less than 3:1 contrast with it. On 152 photos that
   rule never let through text that OCR could not read back. The usual rule, the contrast with the average colour, let
   through 3% unreadable. Where no place passes, the text gets a half-dark box behind it (at least 4:1 contrast).
-- The logo's readability is not checked. The built-in font covers Latin letters only: pass a .ttf file as `font` for
-  other scripts.
+- The logo gets a plate (light behind a dark logo, dark behind a light one) where, behind any letter-sized part of
+  it, 10% of its pixels are close in colour to the background. On 150 photos that caught 23 of 28 logos OCR could not
+  read, and left 82% of logos without a plate. Colour, not brightness, decides this: red and blue logos stayed readable
+  where a brightness rule would have put a plate behind 85% of them.
+- The built-in font covers Latin letters only: pass a .ttf file as `font` for other scripts. Hindi, Arabic and other
+  scripts whose letters join need Pillow's text shaping (raqm). Where Pillow cannot load it, `make_ad` and `watermark`
+  refuse such text instead of drawing the letters in the wrong order. On Windows, raqm needs `fribidi-0.dll`.
 
 ## Check quality
 

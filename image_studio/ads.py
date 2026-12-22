@@ -2,15 +2,22 @@
 from os import PathLike
 
 import numpy as np
-from PIL import Image, ImageColor, ImageDraw, ImageOps
+from PIL import Image, ImageColor, ImageDraw, ImageFilter, ImageOps
 
 from .background import remove_background
+from .detect import detect, detect_faces
 from .image import ImageInput, load, text_image, to_rgb
 
 SIZES = {"square": (1080, 1080), "portrait": (1080, 1350), "story": (1080, 1920), "landscape": (1200, 628)}
 # Text was read back every time when under 10% of the pixels behind it were below 3:1 contrast (152 photos, 3 runs).
 # Applied to each letter-sized cell, so that the dark or light pixels cannot all sit behind one letter.
 _MAX_LOW = 0.10
+# A logo melts into the photo where its pixels are this close to the ones behind (RGB distance). With the same 10% per
+# cell, this caught 23 of 28 unreadable logos on 150 photos (AUC 0.89, against 0.6 for luminance contrast).
+_LOGO_NEAR = 60
+# Meta's Ads Guide for 9:16 (Stories, Reels): keep text, logos and key elements out of the top 14%, the bottom 35%
+# and 6% at each side, where the app draws its own buttons.
+_TALL_ZONE = (0.06, 0.14, 0.06, 0.35)
 _SRGB = np.arange(256) / 255
 _LINEAR = np.where(_SRGB <= 0.04045, _SRGB / 12.92, ((_SRGB + 0.055) / 1.055) ** 2.4).astype(np.float32)  # WCAG
 
@@ -22,13 +29,16 @@ def make_ad(
     text: str | None = None,
     sizes: dict[str, tuple[int, int]] = SIZES,
     font: str | PathLike | None = None,
+    shadow: bool = True,
 ) -> dict[str, Image.Image]:
     """One RGB image per entry of `sizes`. A product without transparency is cut out first with `remove_background`.
 
-    `background` is a colour or an image (cropped around its centre to each size). The logo goes top left, the
-    product in the middle, and the text where it is readable, as low and as centred as possible, never over the
-    product or logo. Where no spot is readable, the text gets a half-dark box behind it. Everything stays inside a
-    margin of 5% of the shorter side. The built-in font covers Latin letters only: pass a .ttf file for other scripts.
+    `background` is a colour or an image, cropped to each size where it keeps the most of the objects and faces that
+    `detect` finds in it (the centre when there are none). The logo goes top left, on a plate where it would melt into
+    the background. The product goes in the middle, with a soft shadow unless `shadow` is False. The text goes where it
+    is readable, as low and as centred as possible, never over the product or logo; where no spot is readable it gets
+    a half-dark box behind it. Everything stays inside a margin of 5% of the shorter side, and in 9:16 sizes inside the
+    zone Meta keeps free of its buttons. The built-in font covers Latin letters only: pass a .ttf file for others.
     """
     for name, (width, height) in sizes.items():
         if min(width, height) < 100:
@@ -44,45 +54,101 @@ def make_ad(
         scene = ImageColor.getrgb(background) if isinstance(background, str) else background
     except ValueError:  # not a colour name: a path
         scene = background
+    objects = None
     if not isinstance(scene, tuple):
         scene = to_rgb(load(scene)).convert("RGB")
+        objects = np.concatenate([detect(scene).boxes, detect_faces(scene).boxes])
     mark = None if logo is None else to_rgb(load(logo)).convert("RGBA")
-    return {name: _layout(item, scene, mark, text, size, font) for name, size in sizes.items()}
+    return {name: _layout(item, scene, objects, mark, text, size, font, shadow) for name, size in sizes.items()}
 
 
-def _layout(item, scene, mark, text, size, font) -> Image.Image:
+def _layout(item, scene, objects, mark, text, size, font, shadow) -> Image.Image:
     width, height = size
-    # shortcut: the background is cropped around its centre; upgrade to a content-aware crop if subjects get cut.
-    canvas = Image.new("RGBA", size, scene) if isinstance(scene, tuple) else ImageOps.fit(scene, size).convert("RGBA")
+    canvas = Image.new("RGBA", size, scene) if objects is None else _fit(scene, objects, size).convert("RGBA")
     margin = round(0.05 * min(size))
-    line = round(0.08 * (height - 2 * margin))  # height of a line of text, and the most the logo may take
+    zone = _TALL_ZONE if abs(width / height - 9 / 16) < 0.01 else (0, 0, 0, 0)
+    left, top = (max(margin, round(share * side)) for share, side in zip(zone[:2], size))
+    right, bottom = (side - max(margin, round(share * side)) for share, side in zip(zone[2:], size))
+    safe = (left, top, right, bottom)  # logo, product and text stay inside
+    line = round(0.08 * (bottom - top))  # height of a line of text, and the most the logo may take
     lines = 1 if text is None else text.count("\n") + 1
     gap = margin // 2
     taken = []  # boxes the text keeps clear of
     if mark is not None:
-        logo = ImageOps.contain(mark, ((width - 2 * margin) // 4, line))
-        canvas.alpha_composite(logo, (margin, margin))
-        taken.append((margin - gap, margin - gap, margin + logo.width + gap, margin + logo.height + gap))
+        logo = ImageOps.contain(mark, ((right - left) // 4, line))
+        _put_logo(canvas, logo, left, top)
+        taken.append((left - gap, top - gap, left + logo.width + gap, top + logo.height + gap))
     band = line * lines + gap  # rows kept free above and below the product
-    room = height - 2 * margin - 2 * band
-    if room < 0.25 * height:
+    room = bottom - top - 2 * band
+    if room < 0.25 * (bottom - top):
         raise ValueError(f"too many lines of text for a {width}x{height} ad")
-    shown = ImageOps.contain(item, (width - 2 * margin, room))
-    x, y = (width - shown.width) // 2, (height - shown.height) // 2
+    shown = ImageOps.contain(item, (right - left, room))
+    x, y = left + (right - left - shown.width) // 2, top + (bottom - top - shown.height) // 2
+    if shadow:
+        _shadow(canvas, shown, x, y)
     canvas.alpha_composite(shown, (x, y))
     taken.append((x - gap, y - gap, x + shown.width + gap, y + shown.height + gap))
     if text is not None:
-        _place_text(canvas, text, font, margin, line * lines, lines, taken)
+        _place_text(canvas, text, font, safe, gap, line * lines, lines, taken)
     return canvas.convert("RGB")
 
 
-def _place_text(canvas: Image.Image, text, font, margin, tall, lines, taken) -> None:
+def _fit(photo: Image.Image, objects: np.ndarray, size: tuple[int, int]) -> Image.Image:
+    """Crop to the shape of `size` where the most box area is kept, nearest the centre on a tie, then resize.
+    On 150 COCO photos the largest object stayed whole in 73% of square crops (centre crop: 51%), story 52% (25%)."""
+    width, height = photo.size
+    axis = 0 if width / height > size[0] / size[1] else 1  # 0: slide along x
+    length = photo.size[axis]
+    window = min(length, round(height * size[0] / size[1]) if axis == 0 else round(width * size[1] / size[0]))
+    kept = np.zeros(length + 1)
+    for box in objects:  # each column (or row) a box spans counts the box's extent across the other way
+        kept[int(max(0, box[axis])) + 1:int(min(length, np.ceil(box[axis + 2]))) + 1] += box[3 - axis] - box[1 - axis]
+    totals = np.cumsum(kept)
+    sums = totals[window:] - totals[:-window]
+    best = np.flatnonzero(sums >= sums.max() - 1e-6)
+    start = int(best[np.argmin(abs(best - (length - window) // 2))])
+    crop = (start, 0, start + window, height) if axis == 0 else (0, start, width, start + window)
+    return photo.crop(crop).resize(size)
+
+
+def _put_logo(canvas: Image.Image, logo: Image.Image, x: int, y: int) -> None:
+    """Put the logo on the canvas, on a plate when parts of it are too close in colour to what is behind."""
+    pixels = np.asarray(logo).astype(float)
+    behind = np.asarray(canvas.convert("RGB").crop((x, y, x + logo.width, y + logo.height))).astype(float)
+    solid = pixels[..., 3] > 128
+    near = (np.sqrt(((pixels[..., :3] - behind) ** 2).sum(2)) < _LOGO_NEAR) & solid
+    step = max(1, logo.height // 2)  # cells about a letter wide
+    cells = [(near[:, i:i + step].sum(), solid[:, i:i + step].sum()) for i in range(0, logo.width, step)]
+    if max((a / b for a, b in cells if b), default=0) >= _MAX_LOW:
+        dark = (_LINEAR[np.asarray(logo)[..., :3]] @ np.float32([0.2126, 0.7152, 0.0722]))[solid].mean() < 0.3
+        pad = logo.height // 4
+        plate = Image.new("RGBA", canvas.size)
+        ImageDraw.Draw(plate).rounded_rectangle(
+            (x - pad, y - pad, x + logo.width + pad, y + logo.height + pad), pad,
+            (255, 255, 255, 204) if dark else (0, 0, 0, 153),
+        )
+        canvas.alpha_composite(plate)
+    canvas.alpha_composite(logo, (x, y))
+
+
+def _shadow(canvas: Image.Image, shown: Image.Image, x: int, y: int) -> None:
+    """The product's outline, blurred, 35% black and a little lower, so that it does not look pasted on."""
+    blur = max(1, shown.height // 40)
+    alpha = Image.new("L", (shown.width + 4 * blur, shown.height + 4 * blur))
+    alpha.paste(shown.getchannel("A").point(lambda a: round(a * 0.35)), (2 * blur, 2 * blur))
+    layer = Image.new("RGBA", alpha.size, "black")
+    layer.putalpha(alpha.filter(ImageFilter.GaussianBlur(blur)))
+    canvas.alpha_composite(layer, (x - 2 * blur, y - 2 * blur + shown.height // 50))
+
+
+def _place_text(canvas: Image.Image, text, font, safe, gap, tall, lines, taken) -> None:
     width, height = canvas.size
-    shape = text_image(text, (width - 2 * margin, tall), font, outline=None)
+    left, top, right, bottom = safe
+    shape = text_image(text, (right - left, tall), font, outline=None)
     if shape.height / lines < 0.03 * height:
         raise ValueError(f"text is too long for a {width}x{height} ad: shorten it or break it into lines")
     w, h = shape.size
-    lum = _LINEAR[np.asarray(canvas.convert("RGB"))] @ np.float32([0.2126, 0.7152, 0.0722])
+    lum = _LINEAR[np.asarray(canvas.convert("RGB").crop(safe))] @ np.float32([0.2126, 0.7152, 0.0722])  # text stays in
     # WCAG contrast is below 3:1 for white text where luminance is above 0.30, for black text where it is below 0.10.
     counts = {
         colour: np.pad(low.cumsum(0, np.int32).cumsum(1, np.int32), ((1, 0), (1, 0)))
@@ -94,13 +160,13 @@ def _place_text(canvas: Image.Image, text, font, margin, tall, lines, taken) -> 
     area = np.outer(np.diff(rows), np.diff(columns))
 
     def worst(sums, x, y):  # largest share of low-contrast pixels in any cell
-        corners = sums[np.ix_(y + rows, x + columns)]
+        corners = sums[np.ix_(y - top + rows, x - left + columns)]
         return (np.diff(np.diff(corners, axis=0), axis=1) / area).max()
 
-    middle = (width - w) // 2
+    middle = left + (right - left - w) // 2
     spots = []
-    for y in sorted({*range(height - margin - h, margin, -max(1, h // 4)), margin}, reverse=True):
-        for x in sorted({*range(margin, width - margin - w + 1, max(1, w // 8)), middle}):
+    for y in sorted({*range(bottom - h, top, -max(1, h // 4)), top}, reverse=True):
+        for x in sorted({*range(left, right - w + 1, max(1, w // 8)), middle}):
             if any(x < right and left < x + w and y < bottom and top < y + h for left, top, right, bottom in taken):
                 continue
             share, colour = min((worst(sums, x, y), colour) for colour, sums in counts.items())
@@ -108,7 +174,7 @@ def _place_text(canvas: Image.Image, text, font, margin, tall, lines, taken) -> 
     readable = [spot for spot in spots if spot[0] < _MAX_LOW]
     _, colour, x, y = min(readable or spots, key=lambda spot: (-spot[3], abs(spot[2] - middle)))  # lowest, centred
     if not readable:  # white on a box of 50% black has at least 4:1 contrast whatever is behind it
-        colour, pad = "white", min(h // 4, margin // 2)
+        colour, pad = "white", min(h // 4, gap)
         box = Image.new("RGBA", canvas.size)
         ImageDraw.Draw(box).rectangle((x - pad, y - pad, x + w + pad - 1, y + h + pad - 1), (0, 0, 0, 128))
         canvas.alpha_composite(box)

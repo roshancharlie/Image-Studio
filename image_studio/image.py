@@ -1,14 +1,17 @@
 """Open any supported input, and bring it to plain sRGB."""
 import io
+import re
 from os import PathLike
 from pathlib import Path
 
 import numpy as np
-from PIL import ExifTags, Image, ImageCms, ImageDraw, ImageFont, ImageOps
+from PIL import ExifTags, Image, ImageCms, ImageDraw, ImageFont, ImageOps, features
 
 ImageInput = str | PathLike | bytes | Image.Image | np.ndarray
 
 # HEIC cannot be opened, but is listed so that such photos are reported and not silently missed.
+# Scripts whose letters change shape or order when joined (Hebrew, Arabic, Indic, Tibetan, Myanmar, Khmer).
+_SHAPED = re.compile("[\u0590-\u0dff\u0f00-\u109f\u1780-\u17ff\ufb1d-\ufdff\ufe70-\ufeff]")
 _EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".avif", ".bmp", ".tif", ".tiff", ".heic", ".heif"}
 
 
@@ -104,6 +107,11 @@ def text_image(
         stroke = max(1, round(size / 25)) if outline else 0
         return face, stroke, ImageDraw.Draw(Image.new("L", (1, 1))).textbbox((0, 0), text, face, stroke_width=stroke)
 
+    if _SHAPED.search(text) and not features.check("raqm"):
+        raise ValueError(
+            "this script needs text shaping, and Pillow cannot load raqm here: letters would be drawn in the wrong "
+            "order. See raqm in Pillow's installation notes (on Windows it needs fribidi-0.dll)."
+        )
     left, top, right, bottom = measure(100)[2]
     if right <= left or bottom <= top or not text.strip():
         raise ValueError("text is empty")
