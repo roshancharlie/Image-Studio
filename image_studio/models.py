@@ -57,6 +57,22 @@ MODELS = {
         "sha256": "6c6e08cca7d0d4202ee05fb5750d8912833f9504050eb0437edfc0ad0aa74b56",
         "licence": "MIT",  # of Freepik/nsfw_image_detector, which this file was converted from
     },
+    "ppocr-det": {
+        "url": (
+            "https://huggingface.co/PaddlePaddle/PP-OCRv6_small_det_onnx/resolve/"
+            "28fe5895c24fd108c19eb3e8479f4ab385fbfc62/inference.onnx"
+        ),
+        "sha256": "d73e0058b7a8086bbd57f3d10b8bcd4ff95363f67e06e2762b5e814fe9c9410e",
+        "licence": "Apache-2.0",
+    },
+    "ppocr-rec": {
+        "url": (
+            "https://huggingface.co/PaddlePaddle/PP-OCRv6_small_rec_onnx/resolve/"
+            "b8f84f0b80c529de40b4fbb3544b84fa7233a513/inference.onnx"
+        ),
+        "sha256": "5435fd747c9e0efe15a96d0b378d5bd157e9492ed8fd80edf08f30d02fa24634",
+        "licence": "Apache-2.0",
+    },
     "yunet": {
         "url": f"{_OPENCV_ZOO}/face_detection_yunet/face_detection_yunet_2026may.onnx",
         "sha256": "ebafce4e3c118d6554634be5c27ab333b4c047a9a8c3faf1d7cf93101c22f0f0",

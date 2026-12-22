@@ -8,13 +8,15 @@ from .image import load
 from .labels import read_coco, read_yolo, write_coco, write_yolo
 from .measure import Speed, area, calibrate, speed
 from .moderate import Moderation, moderate
+from .ocr import Text, read_text
 from .quality import Exposure, exposure, find_duplicates, sharpness
 from .track import track
 from .video import read_video
 
 __all__ = [
-    "Crossings", "Detections", "Exposure", "Moderation", "Speed", "adjust", "annotate", "area", "blur", "calibrate",
-    "count_crossings", "detect", "detect_faces", "draw", "encode", "exposure", "find_duplicates", "in_zone", "load",
-    "moderate", "paths", "read_coco", "read_video", "read_yolo", "remove_background", "save", "sharpness", "speed",
-    "split", "time_in_zone", "to_review", "track", "watermark", "write_coco", "write_yolo",
+    "Crossings", "Detections", "Exposure", "Moderation", "Speed", "Text", "adjust", "annotate", "area", "blur",
+    "calibrate", "count_crossings", "detect", "detect_faces", "draw", "encode", "exposure", "find_duplicates",
+    "in_zone", "load", "moderate", "paths", "read_coco", "read_text", "read_video", "read_yolo", "remove_background",
+    "save", "sharpness", "speed", "split", "time_in_zone", "to_review", "track", "watermark", "write_coco",
+    "write_yolo",
 ]
