@@ -1,0 +1,144 @@
+"""Count tracked objects: their paths, line crossings, and the time they spend in a zone.
+
+An object is where it touches the ground: the bottom centre of its box. `tracks` is what `track` yields, one
+`Detections` per frame. Put it in a list first if you want to call more than one function on it.
+"""
+from collections.abc import Iterable, Sequence
+from typing import NamedTuple
+
+import numpy as np
+
+from .detect import Detections
+
+# How far past the line an object must be, as a share of its height. Boxes shake by a few percent of their size.
+_MARGIN = 0.1
+
+
+class Crossings(NamedTuple):
+    entered: int
+    exited: int
+
+
+def paths(tracks: Iterable[Detections]) -> dict[int, tuple[np.ndarray, np.ndarray]]:
+    """Return {id: (frames, points)}: the frame numbers, from 0, where the object was seen, and its (x, y) in each."""
+    return {number: (frames, ground_points(boxes)) for number, (frames, boxes) in boxes_by_id(tracks).items()}
+
+
+def count_crossings(tracks: Iterable[Detections], start: Sequence[float], end: Sequence[float]) -> Crossings:
+    """Count how often objects cross the line from `start` to `end`, both (x, y) in pixels.
+
+    Looking from `start` to `end`, going from left to right is entering: downwards, for a line drawn from left to right.
+    Swap the points to swap the directions. An object counts once it was clearly on both sides (a tenth of its height),
+    so one that stands on the line is not counted again and again. Walking around the end of the line does not count.
+    """
+    start, end = _points([start, end], "The line")
+    along = end - start
+    length = np.hypot(*along)
+    if not length:
+        raise ValueError("The line needs two different points")
+
+    counts = [0, 0]
+    for _, boxes in boxes_by_id(tracks).values():
+        offset = ground_points(boxes) - start
+        side = (along[0] * offset[:, 1] - along[1] * offset[:, 0]) / length  # pixels to the right of the line
+        position = offset @ along / length**2  # 0 at the start of the line, 1 at its end
+        margin = _MARGIN * (boxes[:, 3] - boxes[:, 1])
+        settled = None  # the side it was last clearly on: True is right
+        on_line = False  # whether its last change of side was between the two ends
+        for i in range(len(side)):
+            if i and (side[i] > 0) != (side[i - 1] > 0):
+                part = side[i - 1] / (side[i - 1] - side[i])
+                on_line = 0 <= position[i - 1] + part * (position[i] - position[i - 1]) <= 1
+            if abs(side[i]) <= margin[i]:
+                continue
+            right = bool(side[i] > 0)
+            if settled is not None and right != settled and on_line:
+                counts[0 if right else 1] += 1
+            settled = right
+    return Crossings(*counts)
+
+
+def in_zone(tracks: Iterable[Detections], zone: Sequence[Sequence[float]]) -> list[np.ndarray]:
+    """Return the ids inside the polygon `zone`, a list of (x, y) corners, for each frame."""
+    zone = polygon(zone)
+    return [ids[_inside(ground_points(boxes), zone)] for ids, boxes in map(_checked, tracks)]
+
+
+def time_in_zone(
+    tracks: Iterable[Detections], zone: Sequence[Sequence[float]], times: Sequence[float]
+) -> dict[int, float]:
+    """Return {id: seconds} for every object that was inside the polygon `zone`, all its visits added up.
+
+    `times` is the moment of each frame in seconds, as `read_video` gives it. The time between two sightings counts when
+    the object was inside at both, so one that was inside in a single frame gets 0.
+    """
+    tracks, zone = list(tracks), polygon(zone)
+    times = frame_times(times, len(tracks))
+    seconds = {}
+    for number, (frames, points) in paths(tracks).items():
+        inside = _inside(points, zone)
+        if inside.any():
+            seconds[number] = float(np.diff(times[frames])[inside[:-1] & inside[1:]].sum())
+    return seconds
+
+
+def _checked(found: Detections) -> tuple[np.ndarray, np.ndarray]:
+    if found.ids is None:
+        raise ValueError("These detections have no ids. Pass them through `track` first.")
+    return np.asarray(found.ids), found.boxes
+
+
+def boxes_by_id(tracks: Iterable[Detections]) -> dict[int, tuple[np.ndarray, np.ndarray]]:
+    """Return {id: (frames, boxes)}."""
+    seen = {}
+    for frame, (ids, boxes) in enumerate(map(_checked, tracks)):
+        for number, box in zip(ids.tolist(), boxes):
+            seen.setdefault(number, ([], []))[0].append(frame)
+            seen[number][1].append(box)
+    return {number: (np.array(frames), np.array(boxes)) for number, (frames, boxes) in seen.items()}
+
+
+def ground_points(boxes: np.ndarray) -> np.ndarray:
+    return np.stack([(boxes[:, 0] + boxes[:, 2]) / 2, boxes[:, 3]], axis=1)
+
+
+def _points(points: Sequence[Sequence[float]], name: str) -> np.ndarray:
+    try:
+        array = np.array(points, float)
+    except (TypeError, ValueError):
+        array = np.empty(0)
+    if array.ndim != 2 or array.shape[1] != 2 or not np.isfinite(array).all():
+        raise ValueError(f"{name} must be made of (x, y) points, not {points!r}")
+    return array
+
+
+def polygon(corners: Sequence[Sequence[float]], name: str = "The zone") -> np.ndarray:
+    """Check the corners of a polygon and return them as an array."""
+    array = _points(corners, name)
+    if len(array) < 3 or not signed_area(array - array[0]):
+        raise ValueError(f"{name} needs at least three corners that are not on one line")
+    return array
+
+
+def signed_area(corners: np.ndarray) -> float:
+    """The area of a polygon, below 0 when its corners run the other way round."""
+    x, y = corners.T
+    return float(x @ np.roll(y, -1) - y @ np.roll(x, -1)) / 2
+
+
+def frame_times(times: Sequence[float], count: int) -> np.ndarray:
+    """Check that there is a time for each of `count` frames."""
+    array = np.asarray(times, float)
+    if array.shape != (count,) or not (np.diff(array) >= 0).all():
+        raise ValueError(f"times needs one rising number of seconds for each of the {count} frames")
+    return array
+
+
+def _inside(points: np.ndarray, zone: np.ndarray) -> np.ndarray:
+    """A point is inside when a ray from it to the right meets an odd number of edges."""
+    x, y = points[:, 0], points[:, 1]
+    inside = np.zeros(len(points), bool)
+    for (x1, y1), (x2, y2) in zip(zone, np.roll(zone, -1, axis=0)):
+        if y1 != y2:
+            inside ^= ((y1 > y) != (y2 > y)) & (x < x1 + (y - y1) / (y2 - y1) * (x2 - x1))
+    return inside

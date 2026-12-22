@@ -1,0 +1,94 @@
+import numpy as np
+import pytest
+
+from image_studio.count import count_crossings, in_zone, paths, time_in_zone
+from image_studio.detect import Detections
+
+LINE = (0, 100), (200, 100)  # drawn from left to right, so down is entering
+SQUARE = [(0, 0), (100, 0), (100, 100), (0, 100)]
+
+
+def frame(*objects):
+    """Each object is (id, x, y), standing at x, y in a box of 20 x 50."""
+    boxes = [(x - 10, y - 50, x + 10, y) for _, x, y in objects]
+    ids = np.array([number for number, _, _ in objects], int)
+    return Detections(np.array(boxes, float).reshape(-1, 4), np.ones(len(ids)), ["person"] * len(ids), ids)
+
+
+def walk(*points):
+    """One object, seen at each point in turn. None is a frame where it was missed."""
+    return [frame() if point is None else frame((7, *point)) for point in points]
+
+
+def test_paths_give_the_frames_and_ground_points():
+    found = paths([frame((1, 50, 60)), frame(), frame((2, 5, 90), (1, 54, 66))])
+
+    assert list(found) == [1, 2]
+    assert found[1][0].tolist() == [0, 2] and found[1][1].tolist() == [[50, 60], [54, 66]]
+    assert found[2][0].tolist() == [2] and found[2][1].tolist() == [[5, 90]]
+
+
+@pytest.mark.parametrize("points, expected", [
+    ([(50, 80), (50, 120)], (1, 0)),
+    ([(50, 120), (50, 80)], (0, 1)),
+    ([(50, 80), (50, 120), (50, 80)], (1, 1)),
+    ([(50, 80), (50, 100), (50, 120)], (1, 0)),  # exactly on the line in between
+    ([(50, 80), (50, 100), (50, 80)], (0, 0)),  # touches it and goes back
+    ([(50, 80), None, None, (50, 120)], (1, 0)),  # missed while it crossed
+    ([(50, 80)], (0, 0)),  # seen once
+    ([(50, 80)] + [(50, 98), (50, 102)] * 9, (0, 0)),  # stands on the line and shakes
+    ([(50, 80)] + [(50, 98), (50, 102)] * 9 + [(50, 120)], (1, 0)),  # and then goes on
+    ([(250, 80), (250, 120)], (0, 0)),  # past the end of the line
+    ([(250, 80), (250, 120), (50, 120), (50, 80)], (0, 1)),  # around the end, then back across
+    ([(150, 80), (150, 98), (250, 98), (250, 120)], (0, 0)),  # follows the line and passes its end
+])
+def test_crossings(points, expected):
+    assert count_crossings(walk(*points), *LINE) == expected
+
+
+def test_crossings_of_several_objects_and_a_swapped_line():
+    tracks = [frame((1, 50, 80), (2, 90, 130)), frame((2, 90, 70), (1, 50, 125)), frame((3, 20, 20))]
+
+    assert count_crossings(tracks, *LINE) == (1, 1)
+    assert count_crossings(tracks[:1] + [frame((1, 50, 125))], *reversed(LINE)) == (0, 1)
+
+
+def test_zone_lists_the_ids_inside_for_each_frame():
+    tracks = [frame((1, 50, 50), (2, 150, 50)), frame(), frame((2, 99, 50), (1, 50, 101))]
+    notched = [(0, 0), (100, 0), (100, 100), (50, 20), (0, 100)]  # the middle is cut out from below
+
+    assert [ids.tolist() for ids in in_zone(tracks, SQUARE)] == [[1], [], [2]]
+    assert [ids.tolist() for ids in in_zone([frame((1, 50, 50), (2, 5, 50))], notched)] == [[2]]
+
+
+@pytest.mark.parametrize("points, seconds", [
+    ([(50, 50)] * 4, {7: 2.5}),  # the times are uneven, as phones film
+    ([(50, 50), None, None, (50, 50)], {7: 2.5}),  # missed, but inside before and after
+    ([(50, 50), None, None, (150, 50)], {7: 0}),  # left at an unknown moment
+    ([(50, 50), (50, 50), (150, 50), (50, 50)], {7: 0.1}),  # came back, but was only seen once
+    ([(150, 50)] * 4, {}),
+])
+def test_time_in_zone(points, seconds):
+    assert time_in_zone(walk(*points), SQUARE, [0, 0.1, 2, 2.5]) == pytest.approx(seconds)
+
+
+def test_nothing_found():
+    for tracks in ([], [frame(), frame()]):
+        assert paths(tracks) == {} == time_in_zone(tracks, SQUARE, range(len(tracks)))
+        assert count_crossings(tracks, *LINE) == (0, 0)
+
+
+def test_mistakes_are_explained():
+    untracked = [Detections(np.empty((0, 4)), np.empty(0), [])]
+    for call in (paths, lambda t: count_crossings(t, *LINE), lambda t: in_zone(t, SQUARE)):
+        with pytest.raises(ValueError, match="track"):
+            call(untracked)
+    for line in (((5, 5), (5, 5)), ((0, 0), (1, float("nan"))), (1, 2), ((0, 0), (1, 2, 3))):
+        with pytest.raises(ValueError, match="line"):
+            count_crossings([], *line)
+    for zone in ([], [(0, 0), (1, 1)], [(0, 0), (1, 1), (2, 2)], "abc"):
+        with pytest.raises(ValueError, match="zone"):
+            in_zone([], zone)
+    for times in ([], [0], [1, 0], 30):
+        with pytest.raises(ValueError, match="times"):
+            time_in_zone(walk((1, 1), (2, 2)), SQUARE, times)
