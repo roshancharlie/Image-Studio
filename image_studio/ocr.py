@@ -7,7 +7,7 @@ from importlib.resources import files
 import numpy as np
 from PIL import Image, ImageDraw
 
-from .image import ImageInput, flatten, load, to_rgb
+from .image import ImageInput, flatten, load, regions, to_rgb
 from .models import IMAGENET, session
 
 # Settings of PaddleOCR's own pipeline.
@@ -57,7 +57,7 @@ def _find_lines(photo: Image.Image) -> np.ndarray:
     chance = net.run(None, {net.get_inputs()[0].name: pixels.transpose(2, 0, 1)[None].copy()})[0][0, 0]
 
     boxes = []
-    for points in _regions(chance > _THRESHOLD):
+    for points in regions(chance > _THRESHOLD):
         box = _smallest_rectangle(points)
         sides = np.linalg.norm(box - np.roll(box, -1, axis=0), axis=1)
         if min(sides) < 3 or _mean_inside(chance, box) < _BOX_SCORE:
@@ -74,38 +74,6 @@ def _find_lines(photo: Image.Image) -> np.ndarray:
         return np.zeros((0, 4, 2))
     boxes = np.clip(np.array(boxes), 0, (width, height))
     return boxes[_reading_order(boxes)]
-
-
-def _regions(mask: np.ndarray) -> list[np.ndarray]:
-    """The pixels of each group of touching True pixels (diagonals count), as the two ends of each row of it."""
-    edges = np.diff(np.pad(mask, ((0, 0), (1, 1))).astype(np.int8), axis=1)
-    rows, starts = np.nonzero(edges == 1)
-    ends = np.nonzero(edges == -1)[1]  # one past the last pixel of each row piece
-    first = np.searchsorted(rows, np.arange(mask.shape[0] + 1))
-
-    parent = list(range(len(rows)))
-
-    def root(i):
-        while parent[i] != i:
-            parent[i] = parent[parent[i]]
-            i = parent[i]
-        return i
-
-    for row in range(1, mask.shape[0]):
-        above, here = slice(first[row - 1], first[row]), slice(first[row], first[row + 1])
-        if above.start == above.stop or here.start == here.stop:
-            continue
-        # Pieces above that touch [start, end) of a piece here: they end at or after start and begin at or before end.
-        low = above.start + np.searchsorted(ends[above], starts[here])
-        high = above.start + np.searchsorted(starts[above], ends[here], side="right")
-        for piece, (a, b) in enumerate(zip(low, high), here.start):
-            for other in range(a, b):
-                parent[root(other)] = root(piece)
-
-    labels = np.array([root(i) for i in range(len(rows))])
-    order = np.argsort(labels, kind="stable")
-    groups = np.split(order, np.flatnonzero(np.diff(labels[order])) + 1) if len(order) else []
-    return [np.concatenate([np.stack([starts[g], rows[g]], 1), np.stack([ends[g] - 1, rows[g]], 1)]) for g in groups]
 
 
 def _smallest_rectangle(points: np.ndarray) -> np.ndarray:

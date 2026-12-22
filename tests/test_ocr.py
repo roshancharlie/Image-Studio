@@ -6,6 +6,7 @@ from PIL import Image
 
 import image_studio as ims
 from image_studio import ocr
+from image_studio.image import regions
 
 
 def chances_for(text, sure, characters="ocr_characters.txt"):
@@ -95,7 +96,7 @@ def test_regions_joins_diagonal_neighbours_only():
     mask = np.zeros((6, 8), bool)
     mask[0, 0:2] = mask[1, 2] = mask[2, 3:5] = True  # a staircase, touching only at corners
     mask[4:6, 6:8] = True
-    groups = sorted(ocr._regions(mask), key=len)
+    groups = sorted(regions(mask), key=len)
     assert len(groups) == 2
     assert {tuple(p) for p in groups[0]} == {(6, 4), (7, 4), (6, 5), (7, 5)}
     assert {tuple(p) for p in groups[1]} == {(0, 0), (1, 0), (2, 1), (3, 2), (4, 2)}

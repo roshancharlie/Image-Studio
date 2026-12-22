@@ -79,6 +79,46 @@ ims.remove_background("photo.jpg").save("cutout.png")
 ims.remove_background("photo.jpg", background="white", quality="heavy").save("on-white.jpg")
 ```
 
+## Erase objects
+
+`ims.erase(image, mask, quality="light") -> Image`
+Removes what `mask` covers and fills the gap from its surroundings. `mask` is an image of the same size; every pixel
+that is not black is removed. The mask is widened by 4 pixels, because masks hug the object and its edge would show.
+Each separate area is filled in its own crop, and pixels outside the mask do not change. `quality` is "light" (MI-GAN,
+28 MB) or "heavy" (LaMa, 208 MB). Heavy leaves fewer marks. On a laptop CPU, removing a person from a 1920x1080 photo
+takes about 0.6 s light and 2.3 s heavy.
+
+```python
+from PIL import Image, ImageDraw
+
+photo = ims.load("street.jpg")
+mask = Image.new("L", photo.size)
+for box in ims.detect(photo, "person").boxes:
+    ImageDraw.Draw(mask).rectangle(box.tolist(), fill=255)
+ims.erase(photo, mask, quality="heavy").save("empty-street.jpg")
+```
+
+- Small and medium holes on backgrounds such as walls, sky, grass and roads fill well. A large hole across an object,
+  such as half a car, comes back blurred: neither model can invent the missing half.
+- Shadows and reflections are not part of a detected box; add them to the mask to remove them too.
+
+## Upscale
+
+`ims.upscale(image, scale=2) -> Image`
+Makes an image 2 or 4 times larger with RealPLKSR (30 MB per scale), which draws fine detail where resizing would blur.
+Large images are done in overlapping tiles that are blended, so no seams show.
+
+```python
+ims.upscale("small.jpg", scale=4).save("large.png")
+```
+
+- On crops of real photos shrunk to half size, x2 came back closer to the original than bicubic resizing (32.9 against
+  31.1 dB PSNR). At x4 it is much sharper than bicubic, but invents texture: leaves and grass in a small, compressed
+  photo can look painted.
+- It is slow on a CPU: the image is processed in pieces of 512x512 pixels at x2 (about 10 s each on a laptop CPU) or
+  256x256 at x4 (about 2 s each). A 640x480 photo takes about 20 s at x2 and 13 s at x4. The result is held in memory
+  as 32-bit numbers, so x4 of a 12-megapixel photo needs about 3 GB.
+
 ## Check quality
 
 `ims.sharpness(image) -> float`
@@ -413,10 +453,17 @@ The code is Apache 2.0. The models keep their own licences.
 | SigLIP 2 base ([ONNX copy by onnx-community](https://huggingface.co/onnx-community/siglip2-base-patch16-224-ONNX)) | `classify` (heavy) | Apache 2.0 |
 | PP-OCRv6 small detection and recognition, and its character list | `read_text` | Apache 2.0 |
 | PP-OCRv5 Devanagari recognition, and its character list | `read_text(script="devanagari")` | Apache 2.0 |
+| MI-GAN 512 Places2 pipeline | `erase` (light) | MIT |
+| RealPLKSR x2, x4 ([ONNX copy by darktable](https://huggingface.co/darktable-org/upscale-realplksr-onnx)) | `upscale` | MIT |
+| Big LaMa ([ONNX copy by Carve](https://huggingface.co/Carve/LaMa-ONNX)) | `erase` (heavy) | Apache 2.0 |
 
 ISNet and BiRefNet were trained on data that includes sets licensed for non-commercial use only (DIS5K). BiRefNet's author
 [considers commercial use of the weights allowed](https://github.com/ZhengPeng7/BiRefNet#commercial-use-of-the-released-weights),
 and says that is not legal advice. Check this for your own case before selling a product built on either model.
+
+LaMa's code is Apache 2.0. Whether that also covers its weights, which were trained on Places2 (a dataset for research
+and education), [has been asked but not answered](https://github.com/advimman/lama/issues/376). MI-GAN's authors
+[confirmed that MIT covers their weights](https://github.com/Picsart-AI-Research/MI-GAN/issues/25).
 
 The `video` extra installs PyAV. Its code is BSD, but its ready-made packages contain FFmpeg (LGPL) with x264 and x265,
 which are GPL or paid ([details](https://github.com/PyAV-Org/PyAV/issues/2270)). Using them on your own server is not

@@ -61,3 +61,35 @@ def flatten(image: Image.Image, background: str | tuple = "white") -> Image.Imag
     result = Image.new("RGB", image.size, background)
     result.paste(image, mask=image.getchannel("A") if image.mode == "RGBA" else None)
     return result
+
+
+def regions(mask: np.ndarray) -> list[np.ndarray]:
+    """The pixels of each group of touching True pixels (diagonals count), as the two ends of each row of it."""
+    edges = np.diff(np.pad(mask, ((0, 0), (1, 1))).astype(np.int8), axis=1)
+    rows, starts = np.nonzero(edges == 1)
+    ends = np.nonzero(edges == -1)[1]  # one past the last pixel of each row piece
+    first = np.searchsorted(rows, np.arange(mask.shape[0] + 1))
+
+    parent = list(range(len(rows)))
+
+    def root(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    for row in range(1, mask.shape[0]):
+        above, here = slice(first[row - 1], first[row]), slice(first[row], first[row + 1])
+        if above.start == above.stop or here.start == here.stop:
+            continue
+        # Pieces above that touch [start, end) of a piece here: they end at or after start and begin at or before end.
+        low = above.start + np.searchsorted(ends[above], starts[here])
+        high = above.start + np.searchsorted(starts[above], ends[here], side="right")
+        for piece, (a, b) in enumerate(zip(low, high), here.start):
+            for other in range(a, b):
+                parent[root(other)] = root(piece)
+
+    labels = np.array([root(i) for i in range(len(rows))])
+    order = np.argsort(labels, kind="stable")
+    groups = np.split(order, np.flatnonzero(np.diff(labels[order])) + 1) if len(order) else []
+    return [np.concatenate([np.stack([starts[g], rows[g]], 1), np.stack([ends[g] - 1, rows[g]], 1)]) for g in groups]

@@ -32,6 +32,7 @@ _SIGLIP = (
     "https://huggingface.co/onnx-community/siglip2-base-patch16-224-ONNX/resolve/"
     "dedd1e35000301332db9d8d769b3c0f9d5af72ad"
 )
+_PLKSR = "https://huggingface.co/darktable-org/upscale-realplksr-onnx/resolve/0bb636eeeed5fffd256571c3cc440d9fdf62467e"
 
 # The checksum pins the exact file.
 MODELS = {
@@ -119,6 +120,27 @@ MODELS = {
     "siglip-tokenizer": {
         "url": f"{_SIGLIP}/tokenizer.json",
         "sha256": "cb9140fae3ac5122c972d37adf83e1248471a38147ad76f8215c8872c6fd8322",
+        "licence": "Apache-2.0",
+    },
+    "plksr-x2": {
+        "url": f"{_PLKSR}/onnx/model_x2.onnx",
+        "sha256": "d7abb65092f3808d3aa255ffdab42b1d672883915d90adbdd321204168b9f293",
+        "licence": "MIT",
+    },
+    "plksr-x4": {
+        "url": f"{_PLKSR}/onnx/model_x4.onnx",
+        "sha256": "8ce692652494e2e5c31e1f7c7ab61eb084e9a450cde727a374f5d6746cfe054b",
+        "licence": "MIT",
+    },
+    "migan": {
+        "url": "https://huggingface.co/andraniksargsyan/migan/resolve/406830d0fa60666da0071c342ad2fbc8f30c5c64/"
+        "migan_pipeline_v2.onnx",
+        "sha256": "6f1f3530a1a2324b19752018ce756088b07973cda8d7d890034ace5c8a48c40b",
+        "licence": "MIT",
+    },
+    "lama": {
+        "url": "https://huggingface.co/Carve/LaMa-ONNX/resolve/c3c0c9e468934d62e79c329e35d82dd09ff8c444/lama_fp32.onnx",
+        "sha256": "1faef5301d78db7dda502fe59966957ec4b79dd64e16f03ed96913c7a4eb68d6",
         "licence": "Apache-2.0",
     },
     "yunet": {
