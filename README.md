@@ -13,8 +13,28 @@ pip install ".[cpu]"
 `pip install .` is enough for the edit and quality functions. Extras:
 
 - `cpu`: onnxruntime, for everything that uses a model.
-- `gpu`: onnxruntime-gpu, for NVIDIA cards. Not tested yet. Install `cpu` or `gpu`, never both.
+- `gpu`: onnxruntime-gpu with CUDA and cuDNN, for NVIDIA cards. Install `cpu` or `gpu`, never both.
 - `video`: PyAV, for `read_video`.
+
+### NVIDIA GPU
+
+```
+pip uninstall -y onnxruntime
+pip install ".[gpu]"
+```
+
+- Needs an NVIDIA driver for CUDA 13 (version 580 or newer; `nvidia-smi` shows it). CUDA and cuDNN come with the
+  package as pip wheels, so nothing else has to be installed.
+- The first line removes the CPU runtime if it is there: the two overwrite each other's files and the GPU then
+  silently goes unused.
+- Models then run on the GPU on their own. When a card is found but cannot be used, the first model call logs a warning
+  that says why and how to fix it.
+- All models share one GPU memory pool, kept until the program ends.
+- On an RTX 5050 laptop card (8 GB, Windows 11) results matched the CPU's (pixels within 5 grey levels, the same boxes,
+  labels and text) and repeat calls were faster: classify 30 to 40 times, moderate, erase, upscale and read_text 8 to 15
+  times, remove_background (light) and detect (heavy) 3 to 4 times. detect_faces and same_person are tiny and gain little.
+- Heavy background removal fills an 8 GB card: 2.3 s a photo, and up to 8 s once other models are loaded too (CPU:
+  6 s). Its `half=True` option takes 0.34 s with the same masks; see below.
 
 Models download on first use to `~/.cache/image-studio`, are checked against a fixed SHA-256, and work offline after that.
 
@@ -69,7 +89,7 @@ Only `save` and `encode` promise a file without metadata. `load(...).save(...)` 
 
 ## Remove a background
 
-`ims.remove_background(image, background=None, quality="light")`
+`ims.remove_background(image, background=None, quality="light", device="auto", half=False)`
 Cuts out the subject. Returns RGBA, or RGB on top of `background` (a colour name or tuple) when you give one. `quality`
 is "light" (ISNet, 179 MB) or "heavy" (BiRefNet lite, 224 MB). Heavy has cleaner edges, is slower, and needs about 6 GB of
 free memory.
@@ -77,7 +97,13 @@ free memory.
 ```python
 ims.remove_background("photo.jpg").save("cutout.png")
 ims.remove_background("photo.jpg", background="white", quality="heavy").save("on-white.jpg")
+ims.remove_background("photo.jpg", quality="heavy", half=True)  # on a GPU: same cutout, much faster
 ```
+
+- `device`: "auto" uses the GPU when it can, "cpu" never does. Use "cpu" to keep the GPU free for other work.
+- `half=True` (heavy only) uses a 16-bit copy of the same model (115 MB). On an 8 GB RTX 5050 laptop card it took 0.34 s
+  a photo instead of 2.3 s and used 1.7 GB less GPU memory. On 44 photos its masks matched the full model's (median
+  overlap 99.94%, worst 99.24%). On the CPU it is no faster (6.5 s), so it only helps on a GPU.
 
 ## Erase objects
 
@@ -485,6 +511,7 @@ The code is Apache 2.0. The models keep their own licences.
 |---|---|---|
 | ISNet | `remove_background` (light) | Apache 2.0 |
 | BiRefNet lite | `remove_background` (heavy) | MIT |
+| BiRefNet lite 16-bit ([ONNX copy by onnx-community](https://huggingface.co/onnx-community/BiRefNet_lite-ONNX)) | `remove_background(half=True)` | MIT |
 | RF-DETR Nano, Large | `detect` | Apache 2.0 |
 | YuNet | `detect_faces` | MIT |
 | Freepik NSFW detector ([ONNX copy by doppeltilde](https://huggingface.co/doppeltilde/nsfw_image_detector-ONNX)) | `moderate` | MIT |

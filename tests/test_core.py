@@ -25,7 +25,9 @@ def fake_model(monkeypatch, output):
         get_inputs=lambda: [SimpleNamespace(name="input", shape=[1, 3, 1024, 1024])],
         run=lambda outputs, inputs: [output[None, None].astype(np.float32)],
     )
-    monkeypatch.setattr(background, "session", lambda name: fake)
+    asked = []
+    monkeypatch.setattr(background, "session", lambda name, device: asked.append((name, device)) or fake)
+    return asked
 
 
 @pytest.mark.parametrize("quality", ["light", "heavy"])
@@ -61,6 +63,25 @@ def test_transparent_pixels_stay_transparent(monkeypatch):
     fake_model(monkeypatch, np.ones((1024, 1024)))
     result = ims.remove_background(Image.new("RGBA", (30, 20), (255, 0, 0, 0)))
     assert result.getchannel("A").getextrema() == (0, 0)
+
+
+@pytest.mark.parametrize("options, model", [
+    ({"quality": "heavy"}, ("birefnet-lite", "auto")),
+    ({"quality": "heavy", "half": True}, ("birefnet-lite-fp16", "auto")),
+    ({"quality": "heavy", "device": "cpu"}, ("birefnet-lite", "cpu")),
+    ({"device": "cpu"}, ("isnet", "cpu")),
+])
+def test_device_and_half_pick_the_model(monkeypatch, options, model):
+    asked = fake_model(monkeypatch, np.zeros((1024, 1024)))
+    ims.remove_background(Image.new("RGB", (8, 8)), **options)
+    assert asked == [model]
+
+
+@pytest.mark.parametrize("options", [{"half": True}, {"device": "gpu"}])
+def test_wrong_device_or_half_is_refused(monkeypatch, options):
+    fake_model(monkeypatch, np.zeros((1024, 1024)))
+    with pytest.raises(ValueError):
+        ims.remove_background(Image.new("RGB", (8, 8)), **options)
 
 
 def test_16_bit_input_is_not_clipped_to_white(monkeypatch):
@@ -179,3 +200,37 @@ def test_missing_runtime_names_the_extra(monkeypatch):
     models.session.cache_clear()
     with pytest.raises(ImportError, match=r"image-studio\[cpu\]"):
         models.session("birefnet-lite")
+
+
+@pytest.mark.parametrize("gpu_runtime, both, fix", [
+    (False, False, r"pip uninstall -y onnxruntime, then"),
+    (True, True, r"onnxruntime-gpu, then"),
+    (True, False, r"update the NVIDIA driver"),
+])
+def test_unused_gpu_names_the_fix(monkeypatch, caplog, gpu_runtime, both, fix):
+    monkeypatch.setattr(models, "_nvidia_gpu", lambda: True)
+    runtime = "onnxruntime-gpu" if gpu_runtime else "onnxruntime"
+    monkeypatch.setattr(models, "_installed", lambda package: both or package == runtime)
+    models._explain_unused_gpu.cache_clear()
+    models._explain_unused_gpu(gpu_runtime)
+    models._explain_unused_gpu(gpu_runtime)
+    assert len(caplog.records) == 1 and caplog.records[0].getMessage().count(fix.replace("\\", "")) == 1
+
+
+def test_no_gpu_no_warning(monkeypatch, caplog):
+    monkeypatch.setattr(models, "_nvidia_gpu", lambda: False)
+    models._explain_unused_gpu.cache_clear()
+    models._explain_unused_gpu(False)
+    assert not caplog.records
+
+
+def test_gpu_that_cannot_start_falls_back_to_cpu(caplog):
+    def fail(*args):
+        raise RuntimeError("CUDA Provider not available")
+    fake = SimpleNamespace(
+        preload_dlls=lambda: None, OrtMemoryInfo=lambda *args: None, OrtArenaCfg=lambda cfg: None,
+        OrtAllocatorType=SimpleNamespace(ORT_ARENA_ALLOCATOR=0), OrtMemType=SimpleNamespace(DEFAULT=0),
+        create_and_register_allocator_v2=fail,
+    )
+    assert models._share_gpu_memory.__wrapped__(fake) is False
+    assert "CUDA Provider not available" in caplog.text

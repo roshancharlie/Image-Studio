@@ -1,8 +1,11 @@
 """Where each model comes from, how to download and load it once, and how to feed it an image."""
+import ctypes
 import hashlib
+import importlib.metadata
 import logging
 import os
 import shutil
+import sys
 import tempfile
 import time
 import urllib.error
@@ -44,6 +47,12 @@ MODELS = {
     "birefnet-lite": {
         "url": f"{_RELEASE}/BiRefNet-general-bb_swin_v1_tiny-epoch_232.onnx",
         "sha256": "5600024376f572a557870a5eb0afb1e5961636bef4e1e22132025467d0f03333",
+        "licence": "MIT",
+    },
+    "birefnet-lite-fp16": {  # the same model as birefnet-lite, whose 32-bit file is in this repo too (same sha256)
+        "url": "https://huggingface.co/onnx-community/BiRefNet_lite-ONNX/resolve/"
+        "de15b22ba131738a16dff04aab8bdf8dc32e3ac1/onnx/model_fp16.onnx",
+        "sha256": "d39b897ceb16ae654c1731f3dba0cf9b368d9cae74b5a57459b455cc8bfec402",
         "licence": "MIT",
     },
     "rf-detr-nano": {
@@ -221,8 +230,8 @@ def _download(url: str, file) -> None:
 
 
 @lru_cache(maxsize=None)
-def session(name: str):
-    """Load a model once per process, on the GPU when the installed runtime supports it."""
+def session(name: str, device: str = "auto"):
+    """Load a model once per process: on the GPU when it can be used ("auto"), or on the CPU ("cpu")."""
     try:
         import onnxruntime
     except ImportError:
@@ -230,13 +239,72 @@ def session(name: str):
             'Models need a runtime. Install "image-studio[cpu]" or "image-studio[gpu]".'
         ) from None
     available = onnxruntime.get_available_providers()
-    providers = [p for p in ("CUDAExecutionProvider", "CPUExecutionProvider") if p in available]
     options = onnxruntime.SessionOptions()
+    providers = ["CPUExecutionProvider"]
+    if device != "cpu" and "CUDAExecutionProvider" in available and _share_gpu_memory(onnxruntime):
+        providers.insert(0, "CUDAExecutionProvider")
+        options.add_session_config_entry("session.use_env_allocators", "1")
     options.log_severity_level = 3  # errors only: some exported models warn about unused weights on every load
     options.enable_cpu_mem_arena = False  # BiRefNet lite: 6.6 GB peak instead of 12.5, and memory is given back
     # Idle threads of one model would slow the next: detect + detect_faces take 0.17 s instead of 0.9.
     options.add_session_config_entry("session.intra_op.allow_spinning", "0")
-    return onnxruntime.InferenceSession(fetch(name), options, providers=providers)
+    net = onnxruntime.InferenceSession(fetch(name), options, providers=providers)
+    if device != "cpu" and net.get_providers()[0] != "CUDAExecutionProvider":  # what it got, not what was built in
+        _explain_unused_gpu("CUDAExecutionProvider" in available)
+    return net
+
+
+@lru_cache(maxsize=None)
+def _share_gpu_memory(onnxruntime) -> bool:
+    """Start CUDA with one memory pool for all models (each kept its own, and 8 GB ran out); False if CUDA fails."""
+    onnxruntime.preload_dlls()  # the pip CUDA and cuDNN wheels are not on the DLL path; without it: CPU
+    arena, default = onnxruntime.OrtAllocatorType.ORT_ARENA_ALLOCATOR, onnxruntime.OrtMemType.DEFAULT
+    where = onnxruntime.OrtMemoryInfo("Cuda", arena, 0, default)
+    try:
+        onnxruntime.create_and_register_allocator_v2(
+            "CUDAExecutionProvider", where, {}, onnxruntime.OrtArenaCfg({"arena_extend_strategy": 1})  # 1: exact sizes
+        )
+        return True
+    except RuntimeError as error:
+        log.error("CUDA could not start: %s", error)
+        return False
+
+
+@lru_cache(maxsize=None)
+def _explain_unused_gpu(gpu_runtime: bool) -> None:
+    """Say once, with the fix, why an NVIDIA card in this computer is not used."""
+    if not _nvidia_gpu():
+        return
+    if _installed("onnxruntime") and _installed("onnxruntime-gpu"):
+        why = "onnxruntime and onnxruntime-gpu are both installed and overwrite each other's files"
+        fix = 'pip uninstall -y onnxruntime onnxruntime-gpu, then pip install "image-studio[gpu]"'
+    elif not gpu_runtime:
+        why = "the CPU-only onnxruntime is installed"
+        fix = 'pip uninstall -y onnxruntime, then pip install "image-studio[gpu]"'
+    else:
+        why = "CUDA could not start (see the error above)"
+        fix = 'update the NVIDIA driver, or pip install --force-reinstall "image-studio[gpu]"'
+    log.warning("An NVIDIA GPU was found but models run on the CPU: %s. To use the GPU: %s.", why, fix)
+
+
+def _nvidia_gpu() -> bool:
+    """Whether the NVIDIA driver reports a card. Asks the driver itself, so it works without CUDA installed."""
+    driver = {"win32": "nvcuda.dll", "linux": "libcuda.so.1"}.get(sys.platform)
+    if driver is None:
+        return False
+    try:
+        cuda, count = ctypes.CDLL(driver), ctypes.c_int()
+        return cuda.cuInit(0) == 0 and cuda.cuDeviceGetCount(ctypes.byref(count)) == 0 and count.value > 0
+    except (OSError, AttributeError):
+        return False
+
+
+def _installed(package: str) -> bool:
+    try:
+        importlib.metadata.version(package)
+        return True
+    except importlib.metadata.PackageNotFoundError:
+        return False
 
 
 # The average colour and spread of the photos a model was trained with.

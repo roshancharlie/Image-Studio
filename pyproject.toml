@@ -14,7 +14,7 @@ dependencies = ["numpy", "pillow"]
 [project.optional-dependencies]
 # Install one, never both: they overwrite each other's files and CUDA silently stops working.
 cpu = ["onnxruntime"]
-gpu = ["onnxruntime-gpu"]
+gpu = ["onnxruntime-gpu[cuda,cudnn]"]  # CUDA 13 and cuDNN 9 come as pip wheels: no CUDA install needed
 video = ["av>=17.1"]
 dev = ["pytest", "av>=17.1"]
 
