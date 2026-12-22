@@ -18,6 +18,7 @@ _LOGO_NEAR = 60
 # Meta's Ads Guide for 9:16 (Stories, Reels): keep text, logos and key elements out of the top 14%, the bottom 35%
 # and 6% at each side, where the app draws its own buttons.
 _TALL_ZONE = (0.06, 0.14, 0.06, 0.35)
+_WIDE = 1.5  # wider than this: the product on the left, the logo and the text in a column on its right
 _SRGB = np.arange(256) / 255
 _LINEAR = np.where(_SRGB <= 0.04045, _SRGB / 12.92, ((_SRGB + 0.055) / 1.055) ** 2.4).astype(np.float32)  # WCAG
 
@@ -35,14 +36,15 @@ def make_ad(
 
     `background` is a colour or an image, cropped to each size where it keeps the most of the objects and faces that
     `detect` finds in it (the centre when there are none). The logo goes top left, on a plate where it would melt into
-    the background. The product goes in the middle, with a soft shadow unless `shadow` is False. The text goes where it
+    the background. The product goes in the middle, with a soft shadow unless `shadow` is False. On ads wider than 3:2
+    it takes the left 45% instead when that shows it larger, with the logo and text beside it. The text goes where it
     is readable, as low and as centred as possible, never over the product or logo; where no spot is readable it gets
     a half-dark box behind it. Everything stays inside a margin of 5% of the shorter side, and in 9:16 sizes inside the
     zone Meta keeps free of its buttons. The built-in font covers Latin letters only: pass a .ttf file for others.
     """
     for name, (width, height) in sizes.items():
-        if min(width, height) < 100:
-            raise ValueError(f"size {name!r} is smaller than 100 pixels")
+        if min(width, height) < 50:
+            raise ValueError(f"size {name!r} is smaller than 50 pixels")
     item = to_rgb(load(product))
     if item.mode != "RGBA" or item.getchannel("A").getextrema()[0] == 255:
         item = remove_background(item)
@@ -69,28 +71,39 @@ def _layout(item, scene, objects, mark, text, size, font, shadow) -> Image.Image
     zone = _TALL_ZONE if abs(width / height - 9 / 16) < 0.01 else (0, 0, 0, 0)
     left, top = (max(margin, round(share * side)) for share, side in zip(zone[:2], size))
     right, bottom = (side - max(margin, round(share * side)) for share, side in zip(zone[2:], size))
-    safe = (left, top, right, bottom)  # logo, product and text stay inside
-    line = round(0.08 * (bottom - top))  # height of a line of text, and the most the logo may take
     lines = 1 if text is None else text.count("\n") + 1
     gap = margin // 2
-    taken = []  # boxes the text keeps clear of
-    if mark is not None:
-        logo = ImageOps.contain(mark, ((right - left) // 4, line))
-        _put_logo(canvas, logo, left, top)
-        taken.append((left - gap, top - gap, left + logo.width + gap, top + logo.height + gap))
-    band = line * lines + gap  # rows kept free above and below the product
-    room = bottom - top - 2 * band
-    if room < 0.25 * (bottom - top):
+    # Stacked: logo top left, product in the middle, text above or below it.
+    column, line = (left, top, right, bottom), round(0.08 * (bottom - top))
+    box = (right - left, bottom - top - 2 * (line * lines + gap))  # rows kept free above and below
+    fits = box[1] >= 0.25 * (bottom - top)
+    split = left + round(0.45 * (right - left))
+    side = (split - left, bottom - top)
+    # Side by side, on wide ads where it shows the product larger: product in the left 45%, logo and text right of it.
+    if width / height > _WIDE and (not fits or _scale(item, side) >= _scale(item, box)):
+        column, box = (split + gap, top, right, bottom), side
+        line = min((bottom - top - gap) // (lines + (mark is not None)), round(0.1 * width))
+    elif not fits:
         raise ValueError(f"too many lines of text for a {width}x{height} ad")
-    shown = ImageOps.contain(item, (right - left, room))
-    x, y = left + (right - left - shown.width) // 2, top + (bottom - top - shown.height) // 2
+    taken = []  # boxes the text keeps clear of
+    if mark is not None:  # at most a line tall
+        logo = ImageOps.contain(mark, ((column[2] - column[0]) // (2 if column[0] > left else 4), line))
+        _put_logo(canvas, logo, column[0], top)
+        taken.append((column[0] - gap, top - gap, column[0] + logo.width + gap, top + logo.height + gap))
+    shown = ImageOps.contain(item, box)
+    x, y = left + (box[0] - shown.width) // 2, top + (bottom - top - shown.height) // 2
     if shadow:
         _shadow(canvas, shown, x, y)
     canvas.alpha_composite(shown, (x, y))
     taken.append((x - gap, y - gap, x + shown.width + gap, y + shown.height + gap))
     if text is not None:
-        _place_text(canvas, text, font, safe, gap, line * lines, lines, taken)
+        _place_text(canvas, text, font, column, gap, line * lines, lines, taken)
     return canvas.convert("RGB")
+
+
+def _scale(item: Image.Image, box: tuple[int, int]) -> float:
+    """How much `ImageOps.contain` would enlarge the item to fit the box."""
+    return min(box[0] / item.width, box[1] / item.height)
 
 
 def _luminance(pixels: np.ndarray) -> np.ndarray:
@@ -150,7 +163,7 @@ def _place_text(canvas: Image.Image, text, font, safe, gap, tall, lines, taken) 
     width, height = canvas.size
     left, top, right, bottom = safe
     shape = text_image(text, (right - left, tall), font, outline=None)
-    if shape.height / lines < 0.03 * height:
+    if shape.height / lines < max(10, 0.03 * height):  # smaller is hard to read on any screen
         raise ValueError(f"text is too long for a {width}x{height} ad: shorten it or break it into lines")
     w, h = shape.size
     lum = _luminance(np.asarray(canvas.convert("RGB").crop(safe)))  # the text stays inside `safe`

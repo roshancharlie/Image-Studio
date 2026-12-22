@@ -165,6 +165,10 @@ for name, ad in ads.items():
   Cropping towards edges and texture, as some tools do, did worse than the centre.
 - The logo goes top left, the product in the middle with a soft shadow (`shadow=False` leaves it out). Each line of
   text is 8% of the height, or less when it is wide. Everything stays 5% of the shorter side away from the edges.
+- On ads wider than 3:2, such as a 970x250 billboard or a 728x90 banner, the product takes the left 45% when that
+  shows it larger, and the logo and text share the column beside it at up to the full height. A wide product such as
+  a car on a 1200x628 ad stays stacked, because side by side would shrink it. Sizes down to 50 pixels work (320x50);
+  text smaller than 10 pixels a line is refused.
 - 9:16 sizes keep the logo, product and text out of the top 14%, the bottom 35% and 6% at each side, where Instagram
   and Facebook draw their buttons (Meta's Ads Guide for Stories and Reels).
 - The text goes as low and as centred as it stays readable, in black or white, never over the product or the logo. It

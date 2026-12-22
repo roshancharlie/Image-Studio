@@ -37,7 +37,8 @@ def test_every_size_is_made_and_text_stays_clear_of_product_and_margin():
         assert rows.max() < image.height - margin and columns.max() < image.width - margin
         red = (np.asarray(image) == (255, 0, 0)).all(axis=2)
         assert red.sum() > 0.1 * red.size and not (text & red).any()
-        assert rows.min() > np.nonzero(red)[0].max()  # on a plain colour the text goes below the product
+        red_rows, red_columns = np.nonzero(red)  # on a plain colour the text goes below the product or right of it
+        assert rows.min() > red_rows.max() or columns.min() > red_columns.max()
         assert np.asarray(image)[text].min() < 30  # black text on white
 
 
@@ -115,12 +116,34 @@ def test_logo_gets_a_plate_only_where_it_melts_in(colour, plate):
     assert (np.asarray(image)[84, 44] > 150).all() == plate  # just left of the logo
 
 
+@pytest.mark.parametrize("size", [(970, 250), (728, 90), (320, 50)])
+def test_wide_ads_put_logo_and_text_right_of_the_product(size):
+    logo = Image.new("RGB", (100, 50), (0, 0, 255))
+    image = np.asarray(ims.make_ad(red_product(), "white", logo=logo, text="SALE", sizes={"ad": size})["ad"])
+    plain = np.asarray(ims.make_ad(red_product(), "white", logo=logo, sizes={"ad": size})["ad"])
+    text_rows, text_columns = np.nonzero(changed(image, plain))
+    red_columns = np.nonzero((image == (255, 0, 0)).all(axis=2))[1]
+    blue_columns = np.nonzero((image == (0, 0, 255)).all(axis=2))[1]
+    assert red_columns.max() < blue_columns.min() and red_columns.max() < text_columns.min()
+    assert np.ptp(text_rows) >= 10
+
+
+def test_wide_ads_stay_stacked_when_that_shows_the_product_larger():
+    wide = Image.new("RGBA", (420, 120))  # transparent around it, so it is used as a cutout
+    wide.paste((255, 0, 0, 255), (10, 10, 410, 110))
+    image = np.asarray(ims.make_ad(wide, "white", text="SALE", sizes={"ad": (1200, 628)})["ad"])
+    plain = np.asarray(ims.make_ad(wide, "white", sizes={"ad": (1200, 628)})["ad"])
+    red_rows = np.nonzero((image == (255, 0, 0)).all(axis=2))[0]
+    assert np.nonzero(changed(image, plain))[0].min() > red_rows.max()  # text below the product
+
+
 @pytest.mark.parametrize("arguments", [
     {"product": Image.new("RGBA", (50, 50))},
     {"text": "a very long line of text " * 20},
     {"text": " "},
     {"text": "a\nb\nc\nd\ne"},
-    {"sizes": {"tiny": (50, 50)}},
+    {"sizes": {"tiny": (40, 40)}},
+    {"text": "SALE", "sizes": {"small": (100, 100)}},  # under 10 pixels a line
 ])
 def test_make_ad_rejects_bad_arguments(arguments):
     with pytest.raises(ValueError):
