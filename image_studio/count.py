@@ -3,6 +3,7 @@
 An object is where it touches the ground: the bottom centre of its box. `tracks` is what `track` yields, one
 `Detections` per frame. Put it in a list first if you want to call more than one function on it.
 """
+from collections import Counter
 from collections.abc import Iterable, Sequence
 from typing import NamedTuple
 
@@ -24,12 +25,17 @@ def paths(tracks: Iterable[Detections]) -> dict[int, tuple[np.ndarray, np.ndarra
     return {number: (frames, ground_points(boxes)) for number, (frames, boxes) in boxes_by_id(tracks).items()}
 
 
-def count_crossings(tracks: Iterable[Detections], start: Sequence[float], end: Sequence[float]) -> Crossings:
+def count_crossings(
+    tracks: Iterable[Detections], start: Sequence[float], end: Sequence[float], by_class: bool = False
+) -> Crossings | dict[str, Crossings]:
     """Count how often objects cross the line from `start` to `end`, both (x, y) in pixels.
 
     Looking from `start` to `end`, going from left to right is entering: downwards, for a line drawn from left to right.
     Swap the points to swap the directions. An object counts once it was clearly on both sides (a tenth of its height),
     so one that stands on the line is not counted again and again. Walking around the end of the line does not count.
+
+    `by_class=True` returns {label: Crossings} instead, without the classes that never crossed. An object's class is the
+    label its id had in most frames.
     """
     start, end = _points([start, end], "The line")
     along = end - start
@@ -37,8 +43,13 @@ def count_crossings(tracks: Iterable[Detections], start: Sequence[float], end: S
     if not length:
         raise ValueError("The line needs two different points")
 
-    counts = [0, 0]
-    for _, boxes in boxes_by_id(tracks).values():
+    if by_class:
+        tracks = list(tracks)  # read twice below, and it may be a generator
+    seen = boxes_by_id(tracks)  # first, so that missing ids are explained
+    labels = _main_labels(tracks) if by_class else {}
+
+    counts = {}  # {label: [entered, exited]}, all under None without by_class
+    for number, (_, boxes) in seen.items():
         offset = ground_points(boxes) - start
         side = (along[0] * offset[:, 1] - along[1] * offset[:, 0]) / length  # pixels to the right of the line
         position = offset @ along / length**2  # 0 at the start of the line, 1 at its end
@@ -53,9 +64,11 @@ def count_crossings(tracks: Iterable[Detections], start: Sequence[float], end: S
                 continue
             right = bool(side[i] > 0)
             if settled is not None and right != settled and on_line:
-                counts[0 if right else 1] += 1
+                counts.setdefault(labels.get(number), [0, 0])[0 if right else 1] += 1
             settled = right
-    return Crossings(*counts)
+    if by_class:
+        return {label: Crossings(*both) for label, both in counts.items()}
+    return Crossings(*counts.get(None, (0, 0)))
 
 
 def in_zone(tracks: Iterable[Detections], zone: Sequence[Sequence[float]]) -> list[np.ndarray]:
@@ -96,6 +109,15 @@ def boxes_by_id(tracks: Iterable[Detections]) -> dict[int, tuple[np.ndarray, np.
             seen.setdefault(number, ([], []))[0].append(frame)
             seen[number][1].append(box)
     return {number: (np.array(frames), np.array(boxes)) for number, (frames, boxes) in seen.items()}
+
+
+def _main_labels(tracks: list[Detections]) -> dict[int, str]:
+    """Return {id: the label it had in most frames}. In a tie, the one seen first."""
+    votes = {}
+    for found in tracks:
+        for number, label in zip(np.asarray(found.ids).tolist(), found.labels):
+            votes.setdefault(number, Counter())[label] += 1
+    return {number: count.most_common(1)[0][0] for number, count in votes.items()}  # ties keep the order of adding
 
 
 def ground_points(boxes: np.ndarray) -> np.ndarray:

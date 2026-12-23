@@ -8,11 +8,11 @@ LINE = (0, 100), (200, 100)  # drawn from left to right, so down is entering
 SQUARE = [(0, 0), (100, 0), (100, 100), (0, 100)]
 
 
-def frame(*objects):
+def frame(*objects, labels=None):
     """Each object is (id, x, y), standing at x, y in a box of 20 x 50."""
     boxes = [(x - 10, y - 50, x + 10, y) for _, x, y in objects]
     ids = np.array([number for number, _, _ in objects], int)
-    return Detections(np.array(boxes, float).reshape(-1, 4), np.ones(len(ids)), ["person"] * len(ids), ids)
+    return Detections(np.array(boxes, float).reshape(-1, 4), np.ones(len(ids)), labels or ["person"] * len(ids), ids)
 
 
 def walk(*points):
@@ -53,6 +53,28 @@ def test_crossings_of_several_objects_and_a_swapped_line():
     assert count_crossings(tracks[:1] + [frame((1, 50, 125))], *reversed(LINE)) == (0, 1)
 
 
+def test_crossings_by_class():
+    tracks = [
+        frame((1, 50, 80), (2, 90, 130), (3, 20, 20), labels=["car", "bus", "dog"]),
+        frame((1, 50, 120), (2, 90, 70), (3, 20, 20), labels=["car", "bus", "dog"]),
+    ]
+
+    found = count_crossings(iter(tracks), *LINE, by_class=True)
+
+    assert found == {"car": (1, 0), "bus": (0, 1)}  # the dog never crossed
+    assert tuple(map(sum, zip(*found.values()))) == count_crossings(tracks, *LINE)
+
+
+@pytest.mark.parametrize("labels, expected", [
+    (["car", "truck", "car"], "car"),  # not the label it had while crossing
+    (["truck", "car"], "truck"),  # a tie: the one seen first
+])
+def test_a_changing_label_is_one_object(labels, expected):
+    tracks = [frame((7, 50, y), labels=[label]) for y, label in zip((80, 120, 130), labels)]
+
+    assert count_crossings(tracks, *LINE, by_class=True) == {expected: (1, 0)}
+
+
 def test_zone_lists_the_ids_inside_for_each_frame():
     tracks = [frame((1, 50, 50), (2, 150, 50)), frame(), frame((2, 99, 50), (1, 50, 101))]
     notched = [(0, 0), (100, 0), (100, 100), (50, 20), (0, 100)]  # the middle is cut out from below
@@ -76,11 +98,13 @@ def test_nothing_found():
     for tracks in ([], [frame(), frame()]):
         assert paths(tracks) == {} == time_in_zone(tracks, SQUARE, range(len(tracks)))
         assert count_crossings(tracks, *LINE) == (0, 0)
+        assert count_crossings(tracks, *LINE, by_class=True) == {}
 
 
 def test_mistakes_are_explained():
     untracked = [Detections(np.empty((0, 4)), np.empty(0), [])]
-    for call in (paths, lambda t: count_crossings(t, *LINE), lambda t: in_zone(t, SQUARE)):
+    for call in (paths, lambda t: count_crossings(t, *LINE),
+                 lambda t: count_crossings(t, *LINE, by_class=True), lambda t: in_zone(t, SQUARE)):
         with pytest.raises(ValueError, match="track"):
             call(untracked)
     for line in (((5, 5), (5, 5)), ((0, 0), (1, float("nan"))), (1, 2), ((0, 0), (1, 2, 3))):

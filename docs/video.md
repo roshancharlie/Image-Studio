@@ -55,7 +55,7 @@ bottom centre of its box.
 frames, points = ims.paths(tracks)[1]
 ```
 
-`ims.count_crossings(tracks, start, end) -> Crossings(entered, exited)`
+`ims.count_crossings(tracks, start, end, by_class=False) -> Crossings(entered, exited)`
 Counts crossings of the line from `start` to `end`, both (x, y) in pixels. Looking from `start` to `end`, going from
 left to right is entering. For a line drawn from left to right that means downwards. Swap the points to swap the
 directions. An object counts once it was clearly on both sides, by a tenth of its height, so one that stands on the line
@@ -64,6 +64,16 @@ is not counted again and again. Walking around the end of the line does not coun
 ```python
 entered, exited = ims.count_crossings(tracks, (0, 400), (1280, 400))
 ```
+
+`by_class=True` returns `{label: Crossings}` instead, without the classes that never crossed. Detect the classes you
+want to count, such as `["car", "bus"]`.
+
+```python
+ims.count_crossings(tracks, (0, 400), (1280, 400), by_class=True)    # {"car": Crossings(7, 5), "bus": Crossings(2, 1)}
+```
+
+An id counts under the label it had in most frames, the first seen in a tie. `track` never changes the label of an id:
+a car that is then seen as a truck gets a new id. Its crossing can then be missed, or counted once under each label.
 
 Place the line where people are not hidden. On crowded videos, counts from `track` came out lower than counts from
 hand-made labels.
