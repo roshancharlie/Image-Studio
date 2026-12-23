@@ -234,7 +234,9 @@ def _download(url: str, file, limits: str = "") -> None:
         except urllib.error.HTTPError as refused:
             if refused.code == 416 and start:  # nothing left to send: the file was already complete
                 return
-            if refused.code not in (401, 403) or urllib.parse.urlsplit(url).hostname != "huggingface.co":
+            # Hugging Face answers 401 for deleted models too; only this header says that a login would help.
+            locked = refused.headers.get("X-Error-Code") == "GatedRepo"
+            if not locked or urllib.parse.urlsplit(url).hostname != "huggingface.co":
                 raise
             if token or not (token := _hugging_face_token()):
                 page = url.split("/resolve/")[0]

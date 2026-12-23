@@ -156,6 +156,9 @@ def test_download_resumes_after_dropped_connections(model_server):
     assert model_server.requests == 8  # served from the cache
 
 
+LOCKED = {"X-Error-Code": "GatedRepo"}  # how Hugging Face marks a model that needs a login
+
+
 @pytest.mark.parametrize("host, token, works", [
     ("huggingface.co", "right", True), ("huggingface.co", "wrong", False), ("huggingface.co", "", False),
     ("example.com", "right", False),
@@ -167,7 +170,7 @@ def test_only_hugging_face_gets_the_token_and_only_when_it_asks(monkeypatch, tmp
         sent.append(request.unredirected_hdrs.get("Authorization"))
         assert "Authorization" not in request.headers  # those would follow a redirect to another server
         if sent[-1] != "Bearer right":
-            raise urllib.error.HTTPError(request.full_url, 401, "Unauthorized", {}, None)
+            raise urllib.error.HTTPError(request.full_url, 401, "Unauthorized", LOCKED, None)
         body = io.BytesIO(b"model")
         body.status, body.length = 206, 5
         return body
@@ -186,9 +189,23 @@ def test_only_hugging_face_gets_the_token_and_only_when_it_asks(monkeypatch, tmp
         assert sent == ([None, "Bearer wrong"] if token == "wrong" else [None])
 
 
+def test_a_deleted_model_does_not_ask_for_a_login(monkeypatch):
+    sent = []
+
+    def urlopen(request, timeout):
+        sent.append(request.unredirected_hdrs.get("Authorization"))
+        raise urllib.error.HTTPError(request.full_url, 401, "Unauthorized", {}, None)
+
+    monkeypatch.setattr(models.urllib.request, "urlopen", urlopen)
+    monkeypatch.setenv("HF_TOKEN", "right")
+    with pytest.raises(urllib.error.HTTPError):
+        models._download("https://huggingface.co/me/deleted/resolve/1/a.onnx", io.BytesIO())
+    assert sent == [None]
+
+
 def test_a_research_only_model_says_so_in_the_log_and_the_error(monkeypatch, tmp_path, caplog):
     def urlopen(request, timeout):
-        raise urllib.error.HTTPError(request.full_url, 401, "Unauthorized", {}, None)
+        raise urllib.error.HTTPError(request.full_url, 401, "Unauthorized", LOCKED, None)
 
     monkeypatch.setattr(models.urllib.request, "urlopen", urlopen)
     monkeypatch.setattr(models, "CACHE", tmp_path)
