@@ -22,6 +22,7 @@ def write_coco(parts: dict[str, dict[str, Detections]], folder: str | PathLike, 
     """Write one COCO file for each part, such as out/train.json, for the images in `folder`.
 
     `parts` is what `split` returns, or {"all": labels}. All parts number the classes in the same way. Scores are kept.
+    `masks` are written as uncompressed run-length data, which Label Studio cannot import.
     """
     numbers = {label: number for number, label in enumerate(_classes(parts), 1)}
     texts = {}
@@ -33,12 +34,16 @@ def write_coco(parts: dict[str, dict[str, Detections]], folder: str | PathLike, 
         for image_id, (name, found) in enumerate(labels.items(), 1):
             width, height = upright_size(Path(folder, name))
             images.append({"id": image_id, "file_name": name, "width": width, "height": height})
-            for box, score, label in zip(found.boxes, found.scores, found.labels):
+            masks = [None] * len(found.labels) if found.masks is None else found.masks
+            if found.masks is not None and np.shape(masks) != (len(found.labels), height, width):
+                raise ValueError(f"{name!r}: masks must be {(len(found.labels), height, width)}, not {np.shape(masks)}")
+            for box, score, label, mask in zip(found.boxes, found.scores, found.labels, masks):
                 left, top, right, bottom = box.tolist()
                 sides = [round(n, 2) for n in (left, top, right - left, bottom - top)]
                 annotations.append({
                     "id": len(annotations) + 1, "image_id": image_id, "category_id": numbers[label], "bbox": sides,
-                    "area": round(sides[2] * sides[3], 2), "iscrowd": 0, "segmentation": [],
+                    "area": round(sides[2] * sides[3], 2) if mask is None else int(np.count_nonzero(mask)),
+                    "iscrowd": 0, "segmentation": [] if mask is None else _runs(mask),
                     "score": round(float(score), 4),
                 })
         categories = [{"id": number, "name": label} for label, number in numbers.items()]
@@ -48,10 +53,12 @@ def write_coco(parts: dict[str, dict[str, Detections]], folder: str | PathLike, 
         path.write_text(text, "utf-8")
 
 
-def read_coco(path: str | PathLike) -> dict[str, Detections]:
+def read_coco(path: str | PathLike, masks: bool = False) -> dict[str, Detections]:
     """Read the boxes of a COCO file. Returns {file name in the COCO file: Detections}, with score 1 where it has none.
 
     Boxes around a whole crowd (`iscrowd`) are left out, because they are not one object.
+    `masks=True` also reads the outlines of an image if all its objects have uncompressed run-length data; polygons
+    and compressed data are not read. Every mask is as large as its image, so this can need much memory.
     """
     data = json.loads(Path(path).read_text("utf-8-sig"))
     names = {category["id"]: category["name"] for category in data["categories"]}
@@ -60,8 +67,16 @@ def read_coco(path: str | PathLike) -> dict[str, Detections]:
         if not item.get("iscrowd"):
             left, top, width, height = item["bbox"]
             box = left, top, left + width, top + height
-            found[item["image_id"]].append((box, item.get("score", 1), names[item["category_id"]]))
-    return {image["file_name"]: _detections(found[image["id"]]) for image in data["images"]}
+            score, label = item.get("score", 1), names[item["category_id"]]
+            found[item["image_id"]].append((box, score, label, item.get("segmentation")))
+    labels = {}
+    for image in data["images"]:
+        items = sorted(found[image["id"]], key=lambda item: -item[1])  # masks must be in the order of `_detections`
+        labels[image["file_name"]] = _detections([item[:3] for item in items])
+        runs = [item[3] for item in items]
+        if masks and runs and all(isinstance(run, dict) and isinstance(run["counts"], list) for run in runs):
+            labels[image["file_name"]].masks = _masks(runs, image["file_name"])
+    return labels
 
 
 def write_yolo(parts: dict[str, dict[str, Detections]], folder: str | PathLike, out: str | PathLike) -> None:
@@ -126,6 +141,24 @@ def _detections(items: list[tuple]) -> Detections:
     items = sorted(items, key=lambda item: -item[1])
     boxes, scores, labels = zip(*items) if items else ((), (), ())
     return Detections(np.array(boxes, float).reshape(-1, 4), np.array(scores, float), list(labels))
+
+
+def _runs(mask: np.ndarray) -> dict:
+    """COCO run-length data: down one column after another, how many pixels are False, then True, and so on."""
+    flat = np.ravel(mask, order="F").astype(bool)
+    changes = np.flatnonzero(np.diff(flat, prepend=False))
+    return {"size": list(mask.shape), "counts": np.diff(changes, prepend=0, append=flat.size).tolist()}
+
+
+def _masks(runs: list[dict], name: str) -> np.ndarray:
+    height, width = runs[0]["size"]
+    masks = np.zeros((len(runs), height, width), bool)
+    for mask, run in zip(masks, runs):
+        # Checked before `repeat`, which would take any amount of memory for a damaged file.
+        if run["size"] != [height, width] or sum(run["counts"]) != height * width:
+            raise ValueError(f"{name!r}: the run-length data does not fit a {width} x {height} image")
+        mask[:] = np.repeat(np.arange(len(run["counts"])) % 2 == 1, run["counts"]).reshape(width, height).T
+    return masks
 
 
 def _label_name(image: str) -> str | None:

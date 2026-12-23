@@ -71,12 +71,25 @@ ims.write_coco({"all": labels}, "photos", "review")        # review/all.json
 ims.write_coco(parts, "photos", "dataset-coco")            # train.json, val.json, test.json
 ```
 
-`ims.read_coco(path) -> {name: Detections}`
+Outlines (`masks`) are written in "segmentation" as uncompressed run-length data, which keeps every pixel and hole, and
+"area" is then the area of the outline. pycocotools, RF-DETR, FiftyOne and Datumaro read this. The Ultralytics converter
+keeps only the outer edge of each outline, its reader for training straight from COCO files (`GroundingDataset`) ignores
+them, and Label Studio cannot import such a file at all.
+
+**To correct labels in CVAT or Label Studio, write them without outlines** (set `masks` to None). Label Studio fails on
+them, and CVAT is likely to save corrected outlines as crowds (`iscrowd`), which `read_coco` leaves out.
+
+`ims.read_coco(path, masks=False) -> {name: Detections}`
 Reads the boxes of a COCO file. Score is 1 where the file has none. Boxes around a whole crowd (`iscrowd`) are left out.
 
 ```python
 labels = ims.read_coco("review/corrected.json")
 ```
+
+`masks=True` also reads the outlines. It is off by default because every mask is as large as its photo: 100 photos of 12
+megapixels with 20 objects each need about 24 GB. An image gets `masks` only if all its objects have uncompressed
+run-length data. With polygons, compressed run-length data, or a mix with objects without outlines, `masks` is None and
+only the boxes are read. An image without objects also has None.
 
 `ims.write_yolo(parts, folder, out)`
 Writes a YOLO dataset to `out`: `data.yaml`, `images/<part>` and `labels/<part>`. `out` must be new or empty.
@@ -99,5 +112,6 @@ Labels are a plain dictionary, so boxes from anywhere fit in: `{"1.jpg": ims.det
 **The labels are a first draft. Let a person correct them before you train.** On 150 COCO photos, `annotate` found 70%
 of the labelled objects, and 65% of its boxes were right. `to_review` flagged 104 of the 150 photos, and the other 46
 still held 9 wrong boxes and 11 missed objects. Classes are numbered in alphabetical order, the same in all parts, so a
-new class can change the numbers. The files were checked with the official COCO tools and with Datumaro, not in CVAT,
-Label Studio or a training run.
+new class can change the numbers. The files without outlines were checked with the official COCO tools and with
+Datumaro, not in CVAT, Label Studio or a training run. What reads outlines is known from the source code of those tools,
+not from running them.

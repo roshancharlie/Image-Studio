@@ -71,6 +71,53 @@ def test_coco_from_other_tools(tmp_path):
     same(ims.read_coco(tmp_path / "labels.json"), expected)
 
 
+def test_coco_outlines_there_and_back(photos, tmp_path):
+    """The second photo is 200 wide and 100 high. A hole, an empty mask and the last pixel."""
+    folder, parts = photos
+    found = parts["val"]["sub/b.jpg"]
+    found.masks = np.zeros((2, 100, 200), bool)
+    found.masks[0, 10:90, 20:60] = True
+    found.masks[0, 40:50, 30:40] = False
+    found.masks[0, -1, -1] = found.masks[0, 0, 0] = True
+    ims.write_coco({"val": parts["val"]}, folder, tmp_path)
+
+    first, second = json.loads((tmp_path / "val.json").read_text())["annotations"]
+    assert first["area"] == found.masks[0].sum() and second["area"] == 0
+    assert second["segmentation"] == {"size": [100, 200], "counts": [20000]}
+    assert first["segmentation"]["counts"][:2] == [0, 1] and first["segmentation"]["counts"][-1] == 1
+    back = ims.read_coco(tmp_path / "val.json", masks=True)["sub/b.jpg"]
+    assert back.masks.dtype == bool and (back.masks == found.masks).all()
+    assert ims.read_coco(tmp_path / "val.json")["sub/b.jpg"].masks is None
+
+    found.masks = found.masks[:, :, :100]
+    with pytest.raises(ValueError, match="masks"):
+        ims.write_coco({"val": parts["val"]}, folder, tmp_path / "wrong")
+
+
+def test_coco_outlines_from_other_tools(tmp_path):
+    """Masks follow their boxes when sorted by score. Polygons, compressed or missing outlines give no masks."""
+    def item(image, score, segmentation=None):
+        extra = {} if segmentation is None else {"segmentation": segmentation}
+        return {"image_id": image, "category_id": 1, "bbox": [0, 0, 1, 1], "score": score, **extra}
+
+    top, bottom = {"size": [2, 3], "counts": [0, 1, 5]}, {"size": [2, 3], "counts": [5, 1]}
+    others = [[[0, 0, 1, 0, 1, 1]], [], {"size": [2, 3], "counts": "52203"}, None]
+    annotations = [item(1, 0.2, top), item(1, 0.9, bottom)]
+    for image, other in enumerate(others, 2):
+        annotations += [item(image, 0.9, top), item(image, 0.5, other)]
+    data = {"images": [{"id": i, "file_name": f"{i}.jpg"} for i in range(1, 7)], "annotations": annotations,
+            "categories": [{"id": 1, "name": "dog"}]}
+    (tmp_path / "labels.json").write_text(json.dumps(data))
+    labels = ims.read_coco(tmp_path / "labels.json", masks=True)
+    assert [np.argwhere(mask).tolist() for mask in labels["1.jpg"].masks] == [[[1, 2]], [[0, 0]]]
+    assert [labels[f"{i}.jpg"].masks for i in range(2, 7)] == [None] * 5  # the last has no objects
+
+    data["annotations"] = [item(1, 0.9, {"size": [2, 3], "counts": [1000000000000]})]
+    (tmp_path / "labels.json").write_text(json.dumps(data))
+    with pytest.raises(ValueError, match="run-length"):
+        ims.read_coco(tmp_path / "labels.json", masks=True)
+
+
 def test_yolo_there_and_back(photos, tmp_path):
     folder, parts = photos
     out = tmp_path / "images" / "out"  # a folder called "images" further up must not matter

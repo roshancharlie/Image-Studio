@@ -45,7 +45,8 @@ Tested on 4 images of 2560 x 2560 pixels, each joined from 16 COCO photos. Small
 
 `ims.segment(image, classes=None, min_score=0.5) -> Detections`
 Finds the same 80 classes with RF-DETR-Seg Nano (123 MB) and also gives the outline of each object. `masks` is an array
-of True and False, n x height x width, in pixels of the upright image.
+of True and False, n x height x width, in pixels of the upright image. `write_coco` saves them
+([Labels](text-and-labels.md#label-images-for-training)).
 
 ```python
 photo = ims.load("street.jpg")
