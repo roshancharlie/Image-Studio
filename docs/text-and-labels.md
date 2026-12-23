@@ -50,7 +50,8 @@ for name in ims.to_review(labels):
 ```
 
 `ims.draw(image, detections)`
-Returns the image with boxes, labels, scores and ids (if any) drawn on it. A label has the same colour in every image.
+Returns the image with boxes, labels, scores and ids (if any) drawn on it. Outlines (`masks`, from `segment`) are
+tinted half transparent under the boxes. A label has the same colour in every image.
 
 `ims.split(labels, folder, shares=(0.8, 0.1, 0.1), seed=0) -> {"train", "val", "test"}`
 Divides the labels at random, the same way every time. Copies of an image, even resized or recompressed, stay together.

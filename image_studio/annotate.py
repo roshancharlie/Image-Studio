@@ -74,18 +74,24 @@ def split(
 
 
 def draw(image: ImageInput, detections: Detections) -> Image.Image:
-    """Draw the boxes with their label, score and id. A label has the same colour in every image."""
+    """Draw the boxes with their label, score and id, and tint the outlines if there are `masks`.
+
+    A label has the same colour in every image.
+    """
     result = to_rgb(load(image))
     pen = ImageDraw.Draw(result)
     line = max(1, round(max(result.size) / 400))
     font = ImageFont.load_default(max(10, line * 7))
     ids = [None] * len(detections.labels) if detections.ids is None else detections.ids
-    # The best is drawn last, on top.
-    for box, score, label, number in reversed(list(zip(detections.boxes, detections.scores, detections.labels, ids))):
+    masks = [None] * len(detections.labels) if detections.masks is None else detections.masks
+    found = list(zip(detections.boxes, detections.scores, detections.labels, ids, masks))
+    for box, score, label, number, mask in reversed(found):  # the best is drawn last, on top
         hue = zlib.crc32(label.encode()) % 360 / 360
         colour = tuple(round(255 * part) for part in colorsys.hls_to_rgb(hue, 0.65, 1))  # light enough for black text
         text = f"{label} {score:.2f}" if number is None else f"{label} #{number} {score:.2f}"
         left, top, right, bottom = box.tolist()
+        if mask is not None:  # half transparent, in place so that `pen` keeps drawing on the same image
+            result.paste(colour, mask=Image.fromarray(np.where(mask, 128, 0).astype(np.uint8)))
         pen.rectangle((left, top, right, bottom), outline=colour, width=line)
         _, _, width, height = pen.textbbox((0, 0), text, font)
         x = max(0, min(left, result.width - width - 2 * line))

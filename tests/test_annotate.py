@@ -91,6 +91,23 @@ def test_draw_marks_the_box_edge_only():
     assert image.getextrema() == ((255, 255),) * 3
 
 
+def test_draw_tints_the_outlines_under_the_boxes():
+    boxes = np.array([[100.0, 100, 300, 200], [200.0, 100, 390, 250]])
+    masks = np.zeros((2, 300, 400), bool)
+    masks[0, 150:180, 100:280] = masks[1, 150:180, 250:350] = True
+    masks[0, 160:170, 150:160] = False  # a hole
+    masks[0, -1, -1] = True
+    found = ims.Detections(boxes, np.array([0.9, 0.8]), ["dog", "cat"], masks=masks)
+    white = Image.new("RGB", (400, 300), "white")
+    result = np.asarray(ims.draw(white, found), int)
+    plain = np.asarray(ims.draw(white, ims.Detections(found.boxes, found.scores, found.labels)), int)
+    dog, cat = result[155, 130], result[155, 340]
+    assert (dog != 255).any() and (dog != cat).any() and (result[299, 399] == dog).all()
+    assert (result[165, 155] == 255).all() and (result[120, 130] == 255).all()
+    assert (result[155, 100] == plain[155, 100]).all()  # the box is on top of the tint
+    assert (result[~masks.any(axis=0)] == plain[~masks.any(axis=0)]).all()
+
+
 def test_draw_at_the_corners_with_ids_and_without_boxes():
     corners = np.array([[0, 0, 5, 5], [395, 295, 400, 300], [0, 0, 400, 300]], float)
     tracked = ims.Detections(corners, np.array([0.9, 0.8, 0.7]), ["dog", "a very long name" * 9, "chat"], np.arange(3))
