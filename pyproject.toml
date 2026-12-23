@@ -18,6 +18,9 @@ gpu = ["onnxruntime-gpu[cuda,cudnn]"]  # CUDA 13 and cuDNN 9 come as pip wheels:
 video = ["av>=17.1"]
 dev = ["pytest", "av>=17.1"]
 
+[project.scripts]
+image-studio = "image_studio.cli:main"
+
 [tool.setuptools]
 packages = ["image_studio"]
 

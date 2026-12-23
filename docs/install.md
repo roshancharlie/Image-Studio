@@ -16,6 +16,8 @@ pip install ".[cpu]"
 - `gpu`: onnxruntime-gpu with CUDA and cuDNN, for NVIDIA cards. Install `cpu` or `gpu`, never both.
 - `video`: PyAV, for reading and writing video.
 
+This also installs the `image-studio` command, see [Command line](command-line.md).
+
 ### NVIDIA GPU
 
 ```
