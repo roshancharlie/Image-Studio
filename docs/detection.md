@@ -5,7 +5,7 @@ See [what a function accepts](install.md#models-and-inputs). Back to the [README
 
 ## Detect objects and faces
 
-`ims.detect(image, classes=None, quality="light", min_score=0.5) -> Detections`
+`ims.detect(image, classes=None, quality="light", min_score=0.5, sliced=False) -> Detections`
 Finds the 80 COCO classes, such as person, car, dog or laptop. `classes` is a name or a list of names to keep. `quality`
 is "light" (RF-DETR Nano) or "heavy" (RF-DETR Large). Lower `min_score` finds more objects and more mistakes.
 
@@ -18,6 +18,30 @@ found = ims.detect("street.jpg", classes="person", min_score=0.4)
 for label, score, box in zip(found.labels, found.scores, found.boxes):
     print(label, score, box)
 ```
+
+`sliced=True` finds small objects in large photos. The model shrinks every photo to 384 pixels (heavy: 704), so small
+things vanish. Sliced, it also looks at overlapping pieces of 640 x 640 pixels and joins the results.
+
+```python
+found = ims.detect("crowd.jpg", classes=["person", "car"], quality="heavy", sliced=True)
+```
+
+Tested on 4 images of 2560 x 2560 pixels, each joined from 16 COCO photos. Small is under 32 x 32 pixels, large over
+96 x 96:
+
+| Detector | Small found | Medium found | Large found | Boxes right | Laptop CPU |
+|---|---|---|---|---|---|
+| Light | 0% | 1% | 28% | 92% | 0.5 s |
+| Heavy | 0% | 8% | 46% | 88% | 0.9 s |
+| Light, sliced | 16% | 57% | 82% | 85% | 4 s |
+| Heavy, sliced | 34% | 71% | 86% | 85% | 11 s |
+
+- **Name the classes you want.** On 12 phone photos of vehicles, light sliced added 11 boxes. The 4 right ones were
+  people and vehicles; the other 7 were things like leaves taken for bananas.
+- Pieces overlap by 128 pixels. A larger object can be cut by every piece, and is then found only if the look at the
+  whole photo finds it.
+- Photos up to 640 pixels are not sliced. For photos not much larger, `quality="heavy"` is as good and faster.
+- The time grows with the photo: 12 megapixels take about 8 s with light.
 
 `ims.segment(image, classes=None, min_score=0.5) -> Detections`
 Finds the same 80 classes with RF-DETR-Seg Nano (123 MB) and also gives the outline of each object. `masks` is an array

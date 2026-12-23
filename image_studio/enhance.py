@@ -34,12 +34,12 @@ def upscale(image: ImageInput, scale: int = 2) -> Image.Image:
     return Image.fromarray((np.clip(result, 0, 1) * 255).round().astype(np.uint8))
 
 
-def _starts(length: int, side: int) -> list[int]:
-    """Where tiles begin along one side, so that neighbours share at least _OVERLAP pixels and the last one ends at the
-    edge."""
+def _starts(length: int, side: int, overlap: int = _OVERLAP) -> list[int]:
+    """Where tiles begin along one side, so that neighbours share at least `overlap` pixels and the last one ends at
+    the edge."""
     if length <= side:
         return [0]
-    return list(range(0, length - side, side - _OVERLAP)) + [length - side]
+    return list(range(0, length - side, side - overlap)) + [length - side]
 
 
 def _fade(size: int, before: bool, after: bool, scale: int) -> np.ndarray:

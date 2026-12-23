@@ -36,6 +36,48 @@ def test_detect_scales_boxes_to_the_image_and_sorts_by_score(objects):
     assert found.boxes.round().tolist() == [[0, 0, 180, 400], [240, 120, 360, 280]]  # the person is cut at the edge
 
 
+@pytest.fixture
+def squares(monkeypatch):
+    """A model that finds each bright square in the piece it is given, as a dog (red) or a cat (green)."""
+    seen = []
+
+    def run(net, photo):
+        seen.append(photo.size)
+        pixels, boxes, logits = np.asarray(photo), np.zeros((9, 4)), np.full((9, 91), -20.0)
+        for row, (channel, number) in enumerate([(0, 18), (1, 17)]):
+            ys, xs = np.nonzero(pixels[..., channel] > 200)
+            if len(xs):
+                box = np.array([xs.min(), ys.min(), xs.max() + 1, ys.max() + 1]) / np.tile(photo.size, 2)
+                boxes[row] = np.hstack([(box[:2] + box[2:]) / 2, box[2:] - box[:2]])
+                logits[row, number] = 3
+        return [boxes[None], logits[None]]
+
+    monkeypatch.setattr(detection, "session", lambda name: None)
+    monkeypatch.setattr(detection, "run", run)
+    return seen
+
+
+@pytest.mark.parametrize("box", [
+    (10, 10, 40, 40), (500, 300, 660, 420), (1160, 960, 1200, 1000), (100, 100, 1100, 900)])
+def test_sliced_finds_each_object_once_and_in_place(squares, box):
+    photo = Image.new("RGB", (1200, 1000))  # boxes: in a corner, across pieces, at the end, larger than a piece
+    photo.paste("red", box)
+    found = ims.detect(photo, sliced=True)
+    assert found.labels == ["dog"] and np.abs(found.boxes - box).max() < 0.01
+    assert squares[0] == (1200, 1000) and set(squares[1:]) == {(640, 640)} and len(squares) == 1 + 3 * 2
+
+
+def test_sliced_keeps_other_classes_at_the_same_place_and_skips_small_photos(squares):
+    photo = Image.new("RGB", (900, 500))
+    photo.paste("yellow", (300, 200, 350, 250))  # red and green: both a dog and a cat
+    assert sorted(ims.detect(photo, sliced=True).labels) == ["cat", "dog"]
+    assert ims.detect(photo, "cat", sliced=True).labels == ["cat"]
+    assert ims.detect(Image.new("RGB", (900, 500)), sliced=True).boxes.shape == (0, 4)
+    squares.clear()
+    ims.detect(photo.resize((640, 480)), sliced=True)
+    assert squares == [(640, 480)]
+
+
 def test_detect_filters(objects):
     image = Image.new("RGB", (60, 40))
     assert ims.detect(image, classes="dog").labels == ["dog"]

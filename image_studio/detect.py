@@ -5,10 +5,12 @@ from dataclasses import dataclass
 import numpy as np
 from PIL import Image, ImageOps
 
+from .enhance import _starts
 from .image import ImageInput, flatten, load, to_rgb
 from .models import run, session, sigmoid
 
 _MODELS = {"light": "rf-detr-nano", "heavy": "rf-detr-large"}
+_SLICE = 640  # side of the pieces; 320 found more small objects, but was four times slower and wrong more often
 
 # The position in this list is the class number the model returns. Empty numbers were never used by COCO.
 _CLASSES = """
@@ -32,12 +34,46 @@ class Detections:
 
 
 def detect(
-    image: ImageInput, classes: str | Sequence[str] | None = None, quality: str = "light", min_score: float = 0.5
+    image: ImageInput, classes: str | Sequence[str] | None = None, quality: str = "light", min_score: float = 0.5,
+    sliced: bool = False,
 ) -> Detections:
-    """Find everyday objects: the 80 COCO classes, such as person, car, dog or laptop. `classes` keeps only those."""
+    """Find everyday objects: the 80 COCO classes, such as person, car, dog or laptop. `classes` keeps only those.
+
+    `sliced=True` also searches overlapping pieces, for small objects in photos well over 640 pixels. Much slower.
+    """
     if quality not in _MODELS:
         raise ValueError(f"quality must be one of {list(_MODELS)}, not {quality!r}")
+    if sliced:
+        return _in_slices(flatten(to_rgb(load(image))), _MODELS[quality], classes, min_score)
     return _objects(image, _MODELS[quality], classes, min_score)
+
+
+def _in_slices(photo: Image.Image, model: str, classes: str | Sequence[str] | None, min_score: float) -> Detections:
+    """Search the whole photo and overlapping pieces of it. Objects cut off by a piece are left to the others."""
+    found = _objects(photo, model, classes, min_score)
+    if max(photo.size) <= _SLICE:
+        return found
+    boxes, scores, labels = [found.boxes], [found.scores], list(found.labels)
+    for top in _starts(photo.height, _SLICE, _SLICE // 5):
+        for left in _starts(photo.width, _SLICE, _SLICE // 5):
+            area = (left, top, min(left + _SLICE, photo.width), min(top + _SLICE, photo.height))
+            piece = _objects(photo.crop(area), model, classes, min_score)
+            corners = piece.boxes + (left, top, left, top)
+            whole = np.flatnonzero(~_cut_off(corners, area, photo.size))
+            boxes.append(corners[whole])
+            scores.append(piece.scores[whole])
+            labels += [piece.labels[i] for i in whole]
+    boxes, scores = np.concatenate(boxes), np.concatenate(scores)
+    # Moving each class to its own place keeps, for example, a person and the bicycle under them apart.
+    apart = np.array([_CLASSES.index(label) for label in labels], float)[:, None] * 2 * max(photo.size)
+    keep = _drop_overlaps(boxes + apart, scores, limit=0.5)
+    return Detections(boxes[keep], scores[keep], [labels[i] for i in keep])
+
+
+def _cut_off(boxes: np.ndarray, area: tuple[int, int, int, int], size: tuple[int, int]) -> np.ndarray:
+    """Which boxes touch (within 2 pixels) a side of `area` that is not also a side of the whole photo."""
+    inside = np.array(area) != (0, 0, *size)
+    return ((abs(boxes - area) < 2) & inside).any(axis=1)
 
 
 def segment(image: ImageInput, classes: str | Sequence[str] | None = None, min_score: float = 0.5) -> Detections:
