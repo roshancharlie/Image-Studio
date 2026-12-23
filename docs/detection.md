@@ -237,6 +237,22 @@ print(scores)                             # {'forest': 0.89, 'office': 0.11, 'be
 - Labels are cached, so calling it again with the same labels only looks at the new image.
 - English labels work best.
 
+To search a folder by a description, score it against "something else" on every photo:
+
+```python
+from pathlib import Path
+
+text = "a dog on a beach"
+scores = {path: ims.classify(path, [text, "something else"])[text] for path in Path("photos").rglob("*.jpg")}
+for path in sorted(scores, key=scores.get, reverse=True)[:5]:
+    print(f"{scores[path]:.2f}", path)
+```
+
+- Among 864 photos, the one described came first for 14 of 15 descriptions with light and for all 15 with heavy.
+- The best photos are listed even if none fits: "a giraffe" scored 0.88 where no giraffe was found.
+- Every search looks at all the photos again: about 0.1 s each with light, 0.2 s for 12 megapixels.
+- A damaged photo stops it; `ims.check_folder` finds those first.
+
 `ims.scenes(frames, labels, quality="light", every=1.0) -> list[Scene(start, end, scores)]`
 Splits a video into scenes at hard cuts and classifies each scene. `frames` are (seconds, image) pairs: pass every
 frame, as `read_video` gives them without `fps`, because cuts are found between neighbouring frames. One frame per
