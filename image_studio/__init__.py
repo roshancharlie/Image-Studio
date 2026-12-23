@@ -14,16 +14,16 @@ from .labels import read_coco, read_yolo, write_coco, write_yolo
 from .measure import Speed, area, calibrate, speed
 from .moderate import Moderation, moderate
 from .ocr import Text, read_text
-from .quality import Exposure, exposure, find_duplicates, sharpness
+from .quality import Exposure, check_folder, exposure, find_duplicates, sharpness
 from .reframe import reframe
 from .track import track
 from .video import read_video, write_video
 
 __all__ = [
     "Crossings", "Detections", "Exposure", "Moderation", "Scene", "Speed", "Text", "adjust", "annotate", "area", "blur",
-    "calibrate", "classify", "count_crossings", "detect", "detect_faces", "detect_plates", "draw", "encode", "erase",
-    "exposure", "find_duplicates", "in_zone", "load", "make_ad", "match_face", "moderate", "paths", "read_coco",
-    "read_text", "read_video", "read_yolo", "reframe", "remove_background", "same_person", "save", "scenes",
-    "segment", "sharpness", "speed", "split", "time_in_zone", "to_review", "track", "upscale", "watermark",
+    "calibrate", "check_folder", "classify", "count_crossings", "detect", "detect_faces", "detect_plates", "draw",
+    "encode", "erase", "exposure", "find_duplicates", "in_zone", "load", "make_ad", "match_face", "moderate", "paths",
+    "read_coco", "read_text", "read_video", "read_yolo", "reframe", "remove_background", "same_person", "save",
+    "scenes", "segment", "sharpness", "speed", "split", "time_in_zone", "to_review", "track", "upscale", "watermark",
     "write_coco", "write_video", "write_yolo",
 ]

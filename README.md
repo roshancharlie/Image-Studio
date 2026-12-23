@@ -58,7 +58,7 @@ SHA-256, and work offline after that. Only `match_face` needs a free
 | Erase objects | `erase` | [Erase objects](docs/images.md#erase-objects) |
 | Upscale 2x or 4x | `upscale` | [Upscale](docs/images.md#upscale) |
 | Lay out ads | `make_ad` | [Make ads](docs/images.md#make-ads) |
-| Check quality, find copies | `sharpness`, `exposure`, `find_duplicates` | [Check quality](docs/images.md#check-quality) |
+| Check quality, find copies | `check_folder`, `sharpness`, `exposure`, `find_duplicates` | [Check quality](docs/images.md#check-quality) |
 | Detect objects, faces, plates | `detect`, `detect_faces`, `detect_plates` | [Detect](docs/detection.md#detect-objects-and-faces) |
 | Outline objects | `segment` | [Detect](docs/detection.md#detect-objects-and-faces) |
 | Hide faces, plates or objects | `blur` | [Detect](docs/detection.md#detect-objects-and-faces) |

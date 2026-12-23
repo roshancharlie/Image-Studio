@@ -1,11 +1,24 @@
-"""Measure sharpness and exposure, and find duplicate images."""
+"""Measure sharpness and exposure, find duplicate images, and check a folder for both."""
 from collections.abc import Sequence
+from concurrent.futures import ThreadPoolExecutor
+from os import PathLike
+from pathlib import Path
 from typing import NamedTuple
 
 import numpy as np
 from PIL import Image
 
-from .image import ImageInput, flatten, load, to_rgb
+from .image import ImageInput, flatten, image_names, load, to_rgb
+
+_SAME = 6  # copies differ in at most this many of 64 fingerprint bits
+
+# Limits of `check_folder`. On 180 real photos the first three each marked at most 2% of the good ones.
+_BLURRY = 30  # sharpness
+_DARK = 0.2  # average brightness
+_BRIGHT = 0.3  # the darkest 1% are above it; even a small object on a white background keeps some dark parts
+# These two were chosen, not measured.
+_ODD_SIZE = 10  # times more or fewer pixels than the middle photo of the folder
+_NARROW = 3  # times longer than wide, or wider than long
 
 # The 8 lowest frequencies of a 32-point DCT: the coarse structure that survives resizing and compression.
 _DCT = np.cos(np.pi / 32 * np.arange(8)[:, None] * (np.arange(32) + 0.5))
@@ -38,14 +51,70 @@ def exposure(image: ImageInput) -> Exposure:
     return Exposure(float(pixels.mean() / 255), float((pixels <= 5).mean()), float((pixels >= 250).mean()))
 
 
-def find_duplicates(images: Sequence[ImageInput], max_distance: int = 6) -> list[list[int]]:
+def find_duplicates(images: Sequence[ImageInput], max_distance: int = _SAME) -> list[list[int]]:
     """Group the positions of images that look the same, even when resized or recompressed.
 
     `max_distance` is how many of 64 fingerprint bits may differ. Mirrored, rotated and cropped copies are
     not matched.
     """
+    return _groups(np.array([fingerprint(image) for image in images]), max_distance)
+
+
+def check_folder(folder: str | PathLike) -> dict[str, list[str]]:
+    """List the photos in a folder and its subfolders that may need a look, each with its problems.
+
+    The problems are "blurry", "dark", "bright", "narrow", "small" or "large" (next to the other photos), "copy of ..."
+    and "unreadable: ...". Of copies, the one with the most pixels is not listed.
+    """
+    names = image_names(folder)
+    with ThreadPoolExecutor(4) as threads:  # reading photos is the slow part; more would hold too many in memory
+        problems, sizes, prints = zip(*threads.map(_look, [Path(folder, name) for name in names]))
+
+    middle = np.median([size for size in sizes if size] or [0])
+    for found, size in zip(problems, sizes):
+        if size and size * _ODD_SIZE < middle:
+            found.append("small")
+        elif size > middle * _ODD_SIZE:
+            found.append("large")
+    for i, best in _copies(sizes, prints):
+        problems[i].append(f"copy of {names[best]}")
+    return {name: found for name, found in zip(names, problems) if found}
+
+
+def _copies(sizes: Sequence[int], prints: Sequence[np.ndarray | None]) -> list[tuple[int, int]]:
+    """The position of each copy, with that of the largest photo that looks the same."""
+    readable = [i for i, size in enumerate(sizes) if size]
+    pairs = []
+    for group in _groups(np.array([prints[i] for i in readable]), _SAME):
+        same = [readable[i] for i in group]
+        best = max(same, key=sizes.__getitem__)
+        pairs += [(i, best) for i in same if i != best]
+    return pairs
+
+
+def _look(path: Path) -> tuple[list[str], int, np.ndarray | None]:
+    """The problems one photo has by itself, its number of pixels (0 when it cannot be read) and its fingerprint."""
+    try:
+        gray = _gray(path)
+    except Exception as error:  # a damaged photo can raise almost anything
+        return [f"unreadable: {error}"], 0, None
+    width, height = gray.size
+    gray.thumbnail((1024, 1024))
+    dark = exposure(gray).brightness < _DARK
+    bright = np.percentile(gray, 1) / 255 > _BRIGHT
+    faint = dark or bright or min(gray.size) < 3  # too little contrast, or too small, to tell blur from sharp
+    problems = {
+        "blurry": not faint and sharpness(gray) < _BLURRY,
+        "dark": dark,
+        "bright": bright,
+        "narrow": max(width, height) > _NARROW * min(width, height),
+    }
+    return [problem for problem, present in problems.items() if present], width * height, fingerprint(gray)
+
+
+def _groups(prints: np.ndarray, max_distance: int) -> list[list[int]]:
+    """The positions of fingerprints that are nearly the same."""
     # shortcut: compares every pair, add an index above about 50,000 images
-    prints = np.array([fingerprint(image) for image in images])
     grouped = np.zeros(len(prints), bool)
     groups = []
     for i in range(len(prints)):

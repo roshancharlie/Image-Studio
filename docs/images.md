@@ -147,6 +147,31 @@ for name, ad in ads.items():
 
 ## Check quality
 
+`ims.check_folder(folder) -> dict[str, list[str]]`
+Lists the photos in a folder and its subfolders that may need a look, each with its problems. Photos without problems
+are left out, and nothing is changed or deleted.
+
+```python
+for name, problems in ims.check_folder("photos").items():
+    print(name, problems)                  # beach.jpg ['blurry', 'copy of beach-large.jpg']
+```
+
+| Problem | Meaning |
+|---|---|
+| `blurry` | `sharpness` below 30; not judged in dark or bright photos |
+| `dark` | average brightness below 0.2 |
+| `bright` | no dark parts at all: washed out |
+| `narrow` | one side more than 3 times the other |
+| `small`, `large` | over 10 times fewer or more pixels than the middle photo of the folder |
+| `copy of ...` | looks the same as a photo with as many or more pixels |
+| `unreadable: ...` | cannot be opened, with the reason |
+
+- **It is a list to look at, not to delete.** Of 350 real photos it called 9 blurry; about 6 were. The others were
+  sharp but plain, such as a sign. Night photos count as dark.
+- On 180 photos that we changed on purpose it found all dark and washed-out ones and 9 of 10 blurry ones, but only about
+  7 of 10 overexposed ones: those often keep some black, as product photos on white do.
+- It checked 350 photos of mostly 1 megapixel in 13 to 35 s on a laptop CPU.
+
 `ims.sharpness(image) -> float`
 Higher is sharper. There is no universal limit: compare photos of the same kind, and pick a limit from your own. A plain
 wall scores low even in perfect focus. Measured at 1024 pixels on the long side at most.
