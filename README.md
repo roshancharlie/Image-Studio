@@ -68,6 +68,7 @@ SHA-256, and work offline after that. Only `match_face` needs a free
 | Moderate sexual content | `moderate` | [Moderate](docs/detection.md#moderate-sexual-content) |
 | Classify images and scenes | `classify`, `scenes` | [Classify images](docs/detection.md#classify-images) |
 | Read text | `read_text` | [Read text](docs/text-and-labels.md#read-text) |
+| Hide faces in a video | `detect_faces`, `blur` | [Example](docs/video.md#hide-faces-in-a-video) |
 | Make a wide video vertical | `reframe`, `write_video` | [Reframe](docs/video.md#make-a-wide-video-vertical) |
 | Read and track video | `read_video`, `track` | [Video](docs/video.md#read-video-track-count) |
 | Count and time objects | `paths`, `count_crossings`, `in_zone`, `time_in_zone` | [Video](docs/video.md#read-video-track-count) |
