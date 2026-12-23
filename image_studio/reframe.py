@@ -45,25 +45,25 @@ def _plan(path, size) -> tuple[list[float], list[tuple[np.ndarray, np.ndarray]]]
 
     def look(seconds, frame):
         axis, window = _window(frame.size, size)
-        times, scores, costs = looks[-1]
+        times, scores, _ = looks[-1]
         if not times or seconds > times[-1]:
             counts = min(1, (seconds - times[-1]) / _EVERY) if times else 1  # the last look can come right after another
             times.append(seconds)
             scores.append(counts * _score(*_people(frame), axis, window, frame.size[axis]))
-            costs.append(_MOVE * (frame.size[axis] - window) / window)
 
     for seconds, frame, first in shots(read_video(path)):
         if first:
             if last is not None:
                 look(*last)  # the end of a shot, so that the crop is right until the cut
             starts.append(seconds)
-            looks.append(([], [], []))
+            axis, window = _window(frame.size, size)
+            looks.append(([], [], _MOVE * (frame.size[axis] - window) / window))
         if first or seconds >= looks[-1][0][-1] + _EVERY:
             look(seconds, frame)
         last = seconds, frame
     if last is not None:
         look(*last)
-    return starts, [_soften(np.array(times), _path(np.array(scores), costs[0])) for times, scores, costs in looks]
+    return starts, [_soften(np.array(times), _path(np.array(scores), cost)) for times, scores, cost in looks]
 
 
 def _people(frame: Image.Image) -> tuple[np.ndarray, np.ndarray]:
@@ -76,9 +76,11 @@ def _people(frame: Image.Image) -> tuple[np.ndarray, np.ndarray]:
         head = np.array([*body[:3], body[1] + 0.6 * (body[3] - body[1])])
         own = np.flatnonzero(((middle >= head[:2]) & (middle <= head[2:])).all(axis=1))
         if len(own):
-            own = own[np.argmax(faces[own, 2] - faces[own, 0])]
-            free[own] = False
-        boxes.append(body if np.size(own) == 0 else faces[own])
+            widest = own[np.argmax(faces[own, 2] - faces[own, 0])]
+            free[widest] = False
+            boxes.append(faces[widest])
+        else:
+            boxes.append(body)
         weights.append(weight)
     for face in faces[free]:  # a close-up can show a face without the person being found; a body is about 6 faces large
         boxes.append(face)
