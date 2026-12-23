@@ -47,7 +47,8 @@ def _plan(path, size) -> tuple[list[float], list[tuple[np.ndarray, np.ndarray]]]
         axis, window = _window(frame.size, size)
         times, scores, _ = looks[-1]
         if not times or seconds > times[-1]:
-            counts = min(1, (seconds - times[-1]) / _EVERY) if times else 1  # the last look can come right after another
+            # The last look can come right after another, and then counts for less.
+            counts = min(1, (seconds - times[-1]) / _EVERY) if times else 1
             times.append(seconds)
             scores.append(counts * _score(*_people(frame), axis, window, frame.size[axis]))
 

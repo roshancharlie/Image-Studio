@@ -50,7 +50,8 @@ def _parser() -> argparse.ArgumentParser:
     hide.add_argument("--style", choices=["blur", "pixelate", "solid"], default="blur")
 
     cut = command("remove-background", _remove_background, "Cut out the subject.")
-    cut.add_argument("--background", type=_colour, help="a colour such as white or #ff8800; normally transparent, saved as PNG")
+    cut.add_argument("--background", type=_colour,
+                     help="a colour such as white or #ff8800; normally transparent, saved as PNG")
     cut.add_argument("--quality", choices=["light", "heavy"], default="light")
 
     gone = command("erase", _erase, "Remove objects and fill the gap.")
