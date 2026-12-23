@@ -85,6 +85,18 @@ def test_faces_are_found_once_and_in_the_right_place(monkeypatch):
     assert points[at].tolist() == [[640, 128], [704, 128], [672, 160], [640, 192], [704, 192]]
 
 
+def test_plates_are_scaled_sorted_and_reported_once(monkeypatch):
+    seen = []
+    boxes = np.array([[0.5, 0.5, 0.2, 0.1], [0.51, 0.5, 0.2, 0.1], [0, 0.9, 0.2, 0.1], [0.2, 0.2, 0.1, 0.1]])
+    scores = np.array([[0.6], [0.5], [0.8], [0.1]])  # a plate, the same plate again, one cut by the edge, a guess
+    fake_model(monkeypatch, lambda pixels: seen.append(pixels) or [scores[None], boxes[None]])
+    found = ims.detect_plates(Image.new("RGB", (600, 400), "white"))
+    assert found.boxes.round().tolist() == [[0, 340, 60, 380], [240, 180, 360, 220]]
+    assert found.scores.tolist() == [0.8, 0.6] and found.labels == ["number plate"] * 2
+    assert seen[0].min() == seen[0].max() == 1  # this model takes plain 0 to 1, not ImageNet's normalized colours
+    assert ims.detect_plates(Image.new("RGB", (60, 40)), min_score=0.9).boxes.shape == (0, 4)
+
+
 def test_drop_overlaps_keeps_the_best_and_the_separate():
     boxes = np.array([[0, 0, 10, 10], [1, 0, 11, 10], [100, 0, 110, 10], [0, 0, 100, 100]], float)
     assert detection._drop_overlaps(boxes, np.array([0.7, 0.9, 0.5, 0.6])) == [1, 3, 2]

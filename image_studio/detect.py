@@ -1,4 +1,4 @@
-"""Find objects with RF-DETR and faces with YuNet."""
+"""Find objects with RF-DETR, faces with YuNet and number plates with D-FINE."""
 from collections.abc import Sequence
 from dataclasses import dataclass
 
@@ -46,15 +46,29 @@ def detect(
     scores = sigmoid(logits.max(axis=1))
     labels = [_CLASSES[number] if number < len(_CLASSES) else "" for number in logits.argmax(axis=1)]
     keep = [i for i in np.argsort(-scores) if scores[i] >= min_score and labels[i] in wanted]
-    center, size = boxes[keep, :2], boxes[keep, 2:]
-    corners = np.hstack([center - size / 2, center + size / 2]).clip(0, 1) * np.tile(photo.size, 2)
-    return Detections(corners, scores[keep], [labels[i] for i in keep])
+    return Detections(_corners(boxes[keep], photo), scores[keep], [labels[i] for i in keep])
 
 
 def detect_faces(image: ImageInput, min_score: float = 0.6) -> Detections:
     """Find faces from about 10 pixels wide. It says where a face is, never whose it is."""
     boxes, scores, _ = _faces(flatten(to_rgb(load(image))), min_score)
     return Detections(boxes, scores, ["face"] * len(scores))
+
+
+def detect_plates(image: ImageInput, min_score: float = 0.3) -> Detections:
+    """Find the number plates of vehicles. It says where a plate is, not what it says, and it does miss plates."""
+    photo = flatten(to_rgb(load(image)))
+    scores, boxes = (output[0] for output in run(session("plates"), photo, normalize=((0, 0, 0), (1, 1, 1))))
+    sure = scores[:, 0] >= min_score
+    boxes, scores = _corners(boxes[sure], photo), scores[sure, 0]
+    keep = _drop_overlaps(boxes, scores)
+    return Detections(boxes[keep], scores[keep], ["number plate"] * len(keep))
+
+
+def _corners(boxes: np.ndarray, photo: Image.Image) -> np.ndarray:
+    """Turn boxes given as centre and size, 0 to 1, into left, top, right, bottom in pixels."""
+    center, size = boxes[:, :2], boxes[:, 2:]
+    return np.hstack([center - size / 2, center + size / 2]).clip(0, 1) * np.tile(photo.size, 2)
 
 
 def _faces(photo: Image.Image, min_score: float) -> tuple[np.ndarray, np.ndarray, np.ndarray]:

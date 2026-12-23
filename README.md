@@ -231,6 +231,42 @@ Finds faces from about 10 pixels wide with YuNet. It says where a face is, never
 faces = ims.detect_faces("street.jpg")
 ```
 
+`ims.detect_plates(image, min_score=0.3) -> Detections`
+Finds the number plates of vehicles with a small D-FINE model (18 MB). It says where a plate is and does not read it.
+Labels are all "number plate".
+
+```python
+ims.blur("street.jpg", ims.detect_plates("street.jpg").boxes).save("safe.jpg")
+```
+
+**It misses plates, so check every photo before you publish it.** Plates hidden by the line above, meaning that at least
+90% of the plate lies under the blur:
+
+| Photos | Plates hidden |
+|---|---|
+| Parking cameras, mostly Vietnamese (294 photos) | 94% |
+| Open Images (300 photos with plates) | 86%; under 32 pixels wide: 49% |
+| Indian vehicles (47 photos) | 81% |
+| Nepali vehicles (131 photos) | 34%; on motorbikes: 10% |
+
+The model was trained on other Open Images photos, so that row flatters it. In 300 photos without plates it marked 97
+things, mostly headlights, displays and signs. A `min_score` of 0.2 hides 1 to 6 points more plates, and marks almost
+twice as many wrong things.
+
+Long curved plates on the front of motorbikes are missed most. Hiding all writing on motorbikes as well took 66 Nepali
+photos from 35% to 67%. It also hides brand names and stickers, and adds about 1.5 boxes per photo:
+
+```python
+import numpy as np
+
+photo = ims.load("street.jpg")
+boxes = [ims.detect_plates(photo).boxes]
+for left, top, right, bottom in ims.detect(photo, classes="motorcycle", min_score=0.3).boxes.round():
+    lines = ims.read_text(photo.crop((left, top, right, bottom)), min_score=0).boxes
+    boxes.append(np.hstack([lines.min(axis=1), lines.max(axis=1)]) + [left, top, left, top])
+ims.blur(photo, np.concatenate(boxes)).save("safe.jpg")
+```
+
 `ims.blur(image, boxes, style="blur", margin=0.1)`
 Hides the boxes. `style` is "blur", "pixelate" or "solid" (black). `margin` grows each box by that share of its size on
 every side. Only a few average colours of each box are kept and the result has no metadata, so the original cannot be
@@ -242,7 +278,7 @@ ims.blur("street.jpg", faces.boxes, style="pixelate").save("safe.jpg")
 
 - No detector finds everything. If privacy matters, let a person check the result before you publish.
 - Small or hidden objects are missed most often.
-- An object outside the 80 classes can get the nearest name. Number plates are not covered.
+- An object outside the 80 classes can get the nearest name.
 
 ## Match faces and people
 
@@ -552,6 +588,7 @@ The code is Apache 2.0. The models keep their own licences.
 | BiRefNet lite 16-bit ([ONNX copy by onnx-community](https://huggingface.co/onnx-community/BiRefNet_lite-ONNX)) | `remove_background(half=True)` | MIT |
 | RF-DETR Nano, Large | `detect` | Apache 2.0 |
 | YuNet | `detect_faces` | MIT |
+| D-FINE nano for number plates ([by tinylens](https://huggingface.co/tinylens/license-plate-detector-small)) | `detect_plates` | Apache 2.0 |
 | Freepik NSFW detector ([ONNX copy by doppeltilde](https://huggingface.co/doppeltilde/nsfw_image_detector-ONNX)) | `moderate` | MIT |
 | CLIP ViT-B/32 ([ONNX copy by Xenova](https://huggingface.co/Xenova/clip-vit-base-patch32)) | `classify` (light) | MIT |
 | SigLIP 2 base ([ONNX copy by onnx-community](https://huggingface.co/onnx-community/siglip2-base-patch16-224-ONNX)) | `classify` (heavy) | Apache 2.0 |

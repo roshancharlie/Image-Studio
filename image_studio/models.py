@@ -163,6 +163,12 @@ MODELS = {
         "sha256": "0579683334d4b9440221606dcb461656dd0dc64143b18f48faedaced9b4f580d",
         "licence": "Apache-2.0",
     },
+    "plates": {  # D-FINE nano, trained on Open Images photos; the 45 MB sibling found fewer plates outside that set
+        "url": "https://huggingface.co/tinylens/license-plate-detector-small/resolve/"
+        "1b6f82f3be16c1fa1214576807721202275357e7/onnx/model.onnx",
+        "sha256": "c30c931be34b0ac05ef02595030b6a5a2877a8adecb7c062a703457e2145a2f0",
+        "licence": "Apache-2.0",
+    },
     "yunet": {
         "url": f"{_OPENCV_ZOO}/face_detection_yunet/face_detection_yunet_2026may.onnx",
         "sha256": "ebafce4e3c118d6554634be5c27ab333b4c047a9a8c3faf1d7cf93101c22f0f0",
