@@ -1,4 +1,5 @@
 import io
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -6,6 +7,8 @@ from PIL import Image, ImageCms
 
 import image_studio as ims
 from image_studio.image import to_rgb
+
+PHOTO = Path(__file__).with_name("demo.jpg")
 
 
 def private_jpeg():
@@ -81,6 +84,29 @@ def test_failed_save_keeps_the_existing_file(tmp_path):
     assert path.read_bytes() == b"original"
     with pytest.raises(ValueError, match="extension"):
         ims.save(Image.new("RGB", (4, 4)), tmp_path / "photo.nope")
+
+
+@pytest.mark.parametrize("format", ["jpeg", "webp", "avif"])
+def test_max_bytes_lowers_quality_until_the_file_fits(format):
+    photo = ims.load(PHOTO)
+    limit = len(ims.encode(photo, format, quality=40))
+    data = ims.encode(photo, format, max_bytes=limit)
+    assert 0.95 * limit <= len(data) <= limit  # size is not quite steady: WebP is larger at 39 than at 40
+    assert Image.open(io.BytesIO(data)).size == photo.size
+    assert ims.encode(photo, format, max_bytes=10**8) == ims.encode(photo, format)
+    assert ims.encode(photo, format, quality=20, max_bytes=limit) == ims.encode(photo, format, quality=20)
+
+
+def test_max_bytes_that_cannot_be_reached_keeps_the_existing_file(tmp_path):
+    photo = ims.load(PHOTO)
+    for name, message in [("a.jpg", "at quality 10.*smaller picture"), ("a.png", "no quality to lower")]:
+        (tmp_path / name).write_bytes(b"original")
+        with pytest.raises(ValueError, match=message):
+            ims.save(photo, tmp_path / name, max_bytes=100)
+        assert (tmp_path / name).read_bytes() == b"original"
+    with pytest.raises(ValueError, match="at quality 3"):
+        ims.encode(photo, "jpeg", quality=3, max_bytes=0)
+    assert ims.encode(photo, "png", max_bytes=10**8) == ims.encode(photo, "png")
 
 
 def test_adjust():

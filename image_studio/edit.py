@@ -10,28 +10,60 @@ from .image import ImageInput, flatten, load, text_image, to_rgb
 _POSITIONS = {
     "top-left": (0, 0), "top-right": (1, 0), "center": (0.5, 0.5), "bottom-left": (0, 1), "bottom-right": (1, 1),
 }
+_MIN_QUALITY = 10  # max_bytes goes no lower: the picture is visibly damaged by then
 
 
-def encode(image: ImageInput, format: str, quality: int = 85) -> bytes:
+def encode(image: ImageInput, format: str, quality: int = 85, max_bytes: int | None = None) -> bytes:
     """Encode as "jpeg", "png", "webp", "avif"..., without GPS, camera details, comments or any other metadata.
 
     Colours are converted to sRGB. JPEG has no transparency, so transparent images get a white background.
+    With `max_bytes`, JPEG, WebP and AVIF get the highest quality up to `quality` that fits, or a ValueError. The
+    picture is never resized.
     """
     format = "JPEG" if format.upper() == "JPG" else format.upper()
     pixels = to_rgb(load(image))
-    buffer = io.BytesIO()
-    (flatten(pixels) if format == "JPEG" else pixels).save(buffer, format, quality=quality)
-    return buffer.getvalue()
+    if format == "JPEG":
+        pixels = flatten(pixels)
+
+    def at(quality: int) -> bytes:
+        buffer = io.BytesIO()
+        pixels.save(buffer, format, quality=quality)
+        return buffer.getvalue()
+
+    data = at(quality)
+    if max_bytes is None or len(data) <= max_bytes:
+        return data
+    if format not in ("JPEG", "WEBP", "AVIF"):  # Pillow silently ignores `quality` for most other formats
+        raise ValueError(
+            f"{format} takes {len(data)} bytes, over max_bytes={max_bytes}, and has no quality to lower: "
+            "use JPEG, WebP or AVIF, or a smaller picture"
+        )
+    # Binary search. Size can dip a little as quality rises, so keep the bytes that fit instead of encoding again.
+    lowest = min(_MIN_QUALITY, quality)
+    best, low, high = None, lowest, quality - 1
+    while low <= high:
+        middle = (low + high) // 2
+        data = at(middle)
+        if len(data) <= max_bytes:
+            best, low = data, middle + 1
+        else:
+            high = middle - 1
+    if best is None:  # every try was too large, so the last one was at the lowest quality
+        raise ValueError(
+            f"{format} still takes {len(data)} bytes at quality {lowest}, over max_bytes={max_bytes}: "
+            "use a smaller picture"
+        )
+    return best
 
 
-def save(image: ImageInput, path: str | PathLike, quality: int = 85) -> None:
+def save(image: ImageInput, path: str | PathLike, quality: int = 85, max_bytes: int | None = None) -> None:
     """Write the image in the format its file extension names. See `encode`."""
     extension = Path(path).suffix.lower()
     formats = Image.registered_extensions()
     if extension not in formats:
         raise ValueError(f"unknown image extension {extension!r} in {str(path)!r}")
     # Encode first: a failure must not leave a half-written file over the original.
-    Path(path).write_bytes(encode(image, formats[extension], quality))
+    Path(path).write_bytes(encode(image, formats[extension], quality, max_bytes))
 
 
 def adjust(

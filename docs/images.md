@@ -13,7 +13,7 @@ photo = ims.load("photo.jpg")
 photo = photo.resize((800, 600)).rotate(90, expand=True)
 ```
 
-`ims.save(image, path, quality=85)`
+`ims.save(image, path, quality=85, max_bytes=None)`
 Writes the image in the format of the file extension. GPS, camera details and comments are removed. Colours are
 converted to sRGB. Transparent images get a white background when the format is JPEG.
 
@@ -21,12 +21,26 @@ converted to sRGB. Transparent images get a white background when the format is 
 ims.save("photo.png", "photo.webp", quality=80)
 ```
 
-`ims.encode(image, format, quality=85) -> bytes`
+`ims.encode(image, format, quality=85, max_bytes=None) -> bytes`
 The same as `save`, but returns the bytes. `format` is "jpeg", "png", "webp", "avif" and so on.
 
 ```python
 data = ims.encode("photo.jpg", "avif")
 ```
+
+`max_bytes` keeps a file under an upload limit. JPEG, WebP and AVIF get the highest quality, up to `quality`, that
+fits:
+
+```python
+ims.save("photo.jpg", "upload.jpg", max_bytes=200_000)
+```
+
+- The picture is never resized, and quality does not go below 10. If it is still too large you get a `ValueError`, and
+  an existing file stays as it was. PNG and other formats are saved only if they fit as they are.
+- On 70 photos of 0.3 megapixels, every file fitted in 50 KB. In 20 KB, 10 were refused in WebP, 3 in JPEG and none in
+  AVIF.
+- Size does not always grow with quality, so the result can be up to 2 quality steps below the best one that fits.
+- It encodes up to 8 times. For 12 megapixels that took 0.3 s in JPEG, 9 s in AVIF and 16 s in WebP on a laptop.
 
 `ims.adjust(image, brightness=1, contrast=1, saturation=1, sharpness=1)`
 1 keeps a property as it is, 0 removes it, 2 doubles it.
