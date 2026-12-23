@@ -75,6 +75,8 @@ def test_transparent_results_are_saved_as_png(photos, monkeypatch):
     (("remove-background", "in/a.jpg", "x.jpg"), "transparency"),
     (("upscale", "x.png", "x.jpg"), "does not exist"),
     (("reframe", "in", "out"), "not a video"),
+    (("blur", "in", "out", "--faces", "--sliced"), "needs --objects"),
+    (("check", "in/a.jpg"), "not a folder"),
 ])
 def test_mistakes_are_explained_and_change_nothing(photos, one_face, capsys, arguments, message):
     before = sorted(photos.rglob("*"))
@@ -103,6 +105,23 @@ def test_two_photos_never_share_a_result(photos, capsys):
     Image.new("RGB", (40, 30)).save(photos / "in" / "a.png")
     assert run(photos, "remove-background", "in", "out") == 1
     assert "would both be saved" in capsys.readouterr().err and not (photos / "out").exists()
+
+
+def test_check_lists_problems_and_changes_nothing(photos, capsys):
+    before = sorted(photos.rglob("*"))
+    assert run(photos, "check", "in") == 0
+    shown = capsys.readouterr().out
+    assert "broken.jpg: unreadable" in shown and "more/b.png: bright, copy of a.jpg" in shown
+    assert "3 photos may need a look" in shown and sorted(photos.rglob("*")) == before
+
+
+def test_sliced_reaches_the_detector(photos, monkeypatch):
+    asked = []
+    found = ims.Detections(np.zeros((0, 4)), np.zeros(0), [])
+    monkeypatch.setattr(cli, "detect", lambda photo, names, sliced: asked.append((names, sliced)) or found)
+    for extra in ([], ["--sliced"]):
+        assert run(photos, "blur", "in/a.jpg", "x.png", "--objects", "car", "--overwrite", *extra) == 0
+    assert asked == [(["car"], False), (["car"], True)]
 
 
 def test_erase_uses_the_outlines(photos, monkeypatch):

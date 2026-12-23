@@ -14,6 +14,7 @@ from .edit import save
 from .enhance import upscale
 from .image import image_names, load
 from .inpaint import erase
+from .quality import check_folder
 from .reframe import reframe
 from .video import write_video
 
@@ -32,7 +33,7 @@ def main(arguments: list[str] | None = None) -> int:
 
 
 def _parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="image-studio", description="Edit a photo or a folder of photos.")
+    parser = argparse.ArgumentParser(prog="image-studio", description="Edit or check a photo or a folder of photos.")
     commands = parser.add_subparsers(required=True, metavar="command")
 
     def command(name: str, run: Callable, about: str, what: str = "a photo, or a folder with photos"):
@@ -47,6 +48,7 @@ def _parser() -> argparse.ArgumentParser:
     hide.add_argument("--faces", action="store_true")
     hide.add_argument("--plates", action="store_true", help="number plates")
     hide.add_argument("--objects", type=_names, default=[], help="such as person,car (the 80 COCO classes)")
+    hide.add_argument("--sliced", action="store_true", help="find small --objects in large photos; much slower")
     hide.add_argument("--style", choices=["blur", "pixelate", "solid"], default="blur")
 
     cut = command("remove-background", _remove_background, "Cut out the subject.")
@@ -63,6 +65,11 @@ def _parser() -> argparse.ArgumentParser:
 
     tall = command("reframe", _reframe, "Make a wide video vertical by following the people in it.", "a video file")
     tall.add_argument("--size", type=_size, default=(1080, 1920), help="width x height, normally 1080x1920")
+
+    about = "List photos that may need a look: blurry, dark, copies, damaged. Changes nothing."
+    check = commands.add_parser("check", help=about, description=about)
+    check.add_argument("input", type=Path, help="a folder with photos")
+    check.set_defaults(run=_check)
     return parser
 
 
@@ -92,11 +99,13 @@ def _size(text: str) -> tuple[int, int]:
 def _blur(options) -> int:
     if not (options.faces or options.plates or options.objects):
         raise ValueError("say what to hide: --faces, --plates or --objects person,car")
+    if options.sliced and not options.objects:
+        raise ValueError("--sliced needs --objects")
 
     def edit(photo):
         found = [detect_faces(photo).boxes] if options.faces else []
         found += [detect_plates(photo).boxes] if options.plates else []
-        found += [detect(photo, options.objects).boxes] if options.objects else []
+        found += [detect(photo, options.objects, sliced=options.sliced).boxes] if options.objects else []
         boxes = np.concatenate(found)
         return blur(photo, boxes, options.style), f"{len(boxes)} hidden"
 
@@ -133,6 +142,16 @@ def _reframe(options) -> int:
     options.output.parent.mkdir(parents=True, exist_ok=True)
     write_video(options.output, reframe(options.input, options.size), sound=options.input)
     print(f"{options.output}: done")
+    return 0
+
+
+def _check(options) -> int:
+    if not options.input.is_dir():
+        raise ValueError(f"{options.input} is not a folder")
+    found = check_folder(options.input)
+    for name, problems in found.items():
+        print(f"{name}: {', '.join(problems)}")
+    print(f"{len(found)} photos may need a look")
     return 0
 
 
