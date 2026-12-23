@@ -87,9 +87,13 @@ labels = ims.read_coco("review/corrected.json")
 ```
 
 `masks=True` also reads the outlines. It is off by default because every mask is as large as its photo: 100 photos of 12
-megapixels with 20 objects each need about 24 GB. An image gets `masks` only if all its objects have uncompressed
-run-length data. With polygons, compressed run-length data, or a mix with objects without outlines, `masks` is None and
-only the boxes are read. An image without objects also has None.
+megapixels with 20 objects each need about 24 GB. It reads polygons and run-length data, plain or compressed. An image
+gets `masks` only if all its objects have an outline; if not, and for an image without objects, `masks` is None.
+Several polygons of one object are joined as parts of it, not cut out as holes. A damaged outline raises `ValueError`.
+
+A polygon becomes the pixels whose centre is inside it, so masks differ a little from those of pycocotools at the edge.
+On 470 polygon objects from 70 COCO val2017 photos, 99.7% of the 294 objects over 1,000 pixels came within 2% of the
+file's "area", and the median difference was 0.9% for the smaller ones.
 
 `ims.write_yolo(parts, folder, out)`
 Writes a YOLO dataset to `out`: `data.yaml`, `images/<part>` and `labels/<part>`. `out` must be new or empty.

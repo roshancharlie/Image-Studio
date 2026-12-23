@@ -95,27 +95,84 @@ def test_coco_outlines_there_and_back(photos, tmp_path):
 
 
 def test_coco_outlines_from_other_tools(tmp_path):
-    """Masks follow their boxes when sorted by score. Polygons, compressed or missing outlines give no masks."""
+    """Masks follow their boxes when sorted by score. Empty or missing outlines give no masks."""
     def item(image, score, segmentation=None):
         extra = {} if segmentation is None else {"segmentation": segmentation}
         return {"image_id": image, "category_id": 1, "bbox": [0, 0, 1, 1], "score": score, **extra}
 
     top, bottom = {"size": [2, 3], "counts": [0, 1, 5]}, {"size": [2, 3], "counts": [5, 1]}
-    others = [[[0, 0, 1, 0, 1, 1]], [], {"size": [2, 3], "counts": "52203"}, None]
+    others = [[], None]
     annotations = [item(1, 0.2, top), item(1, 0.9, bottom)]
     for image, other in enumerate(others, 2):
         annotations += [item(image, 0.9, top), item(image, 0.5, other)]
-    data = {"images": [{"id": i, "file_name": f"{i}.jpg"} for i in range(1, 7)], "annotations": annotations,
+    data = {"images": [{"id": i, "file_name": f"{i}.jpg"} for i in range(1, 5)], "annotations": annotations,
             "categories": [{"id": 1, "name": "dog"}]}
     (tmp_path / "labels.json").write_text(json.dumps(data))
     labels = ims.read_coco(tmp_path / "labels.json", masks=True)
     assert [np.argwhere(mask).tolist() for mask in labels["1.jpg"].masks] == [[[1, 2]], [[0, 0]]]
-    assert [labels[f"{i}.jpg"].masks for i in range(2, 7)] == [None] * 5  # the last has no objects
+    assert [labels[f"{i}.jpg"].masks for i in range(2, 5)] == [None] * 3  # the last has no objects
 
     data["annotations"] = [item(1, 0.9, {"size": [2, 3], "counts": [1000000000000]})]
     (tmp_path / "labels.json").write_text(json.dumps(data))
     with pytest.raises(ValueError, match="run-length"):
         ims.read_coco(tmp_path / "labels.json", masks=True)
+
+
+def outlines(tmp_path, *segmentations, height=8, width=9):
+    """A COCO file with one image that has these outlines."""
+    data = {"images": [{"id": 1, "file_name": "a.jpg", "height": height, "width": width}],
+            "categories": [{"id": 1, "name": "dog"}],
+            "annotations": [{"image_id": 1, "category_id": 1, "bbox": [0, 0, 1, 1], "segmentation": segmentation}
+                            for segmentation in segmentations]}
+    (tmp_path / "labels.json").write_text(json.dumps(data))
+    return tmp_path / "labels.json"
+
+
+def test_coco_polygons(tmp_path):
+    """Pixels whose centre is inside. Parts that overlap make no hole, and corners outside the image are cut off."""
+    parts = [[1, 1, 4, 1, 4, 3, 1, 3], [3, 2, 6, 2, 6, 5, 3, 5]]
+    outside = [-5, 6.4, 20, 6.4, 20, 30, -5, 30]
+    triangle = [0, 0, 4, 0, 0, 4]
+    run = {"size": [8, 9], "counts": [71, 1]}
+    path = outlines(tmp_path, parts, [outside], [triangle], run)
+    masks = ims.read_coco(path, masks=True)["a.jpg"].masks
+    expected = np.zeros((4, 8, 9), bool)
+    expected[0, 1:3, 1:4] = expected[0, 2:5, 3:6] = True
+    expected[1, 6:] = True
+    expected[2, 0, :3] = expected[2, 1, :2] = expected[2, 2, :1] = True
+    expected[3, -1, -1] = True
+    np.testing.assert_array_equal(masks, expected)
+
+
+def test_coco_compressed_outlines(tmp_path):
+    """Worked out by hand: 40 takes two characters, and the 4th and 6th counts are less than two places before."""
+    runs = [{"size": [8, 9], "counts": counts} for counts in ("3X12mNb0M", [3, 40, 2, 5, 20, 2])]
+    text, plain = ims.read_coco(outlines(tmp_path, *runs), masks=True)["a.jpg"].masks
+    assert plain.sum() == 47
+    np.testing.assert_array_equal(text, plain)
+
+
+@pytest.mark.parametrize("segmentation", [
+    [[0, 0, 4, 0, 4, 4, 0]], [[0, 0, 4, 4]], [[0, 0, 4, 0, float("nan"), 4]], [[0, 0, 4, 0, 1e300, 4]], [0, 0, 4, 0],
+    [["0", "0", "4", "0", "4", "4"]],
+    {"size": [8, 9], "counts": "3X12mNb0"}, {"size": [8, 9], "counts": "3X"}, {"size": [8, 9], "counts": "3 "},
+    {"size": [8, 9], "counts": "o" * 100}, {"size": [8, 9], "counts": [73, -1]}, {"size": [8, 9], "counts": [72.0]},
+    {"size": [8, 9], "counts": [2**63, 2**63, 72]}, {"size": [9, 8], "counts": [1000000, 72]},
+    {"size": [8, 9]}, {"counts": [72]},
+    {"size": [8, 9], "counts": 72}, {"size": [8, 9], "counts": [[72]]}, {"size": [8, 9], "counts": [1, [71]]},
+    [[[0, 0], [1, 1, 2], [3, 3], 4, 5, 6]],
+])
+def test_coco_refuses_damaged_outlines(tmp_path, segmentation):
+    path = outlines(tmp_path, segmentation)
+    assert ims.read_coco(path)["a.jpg"].masks is None  # boxes alone can still be read
+    with pytest.raises(ValueError, match="a.jpg"):
+        ims.read_coco(path, masks=True)
+
+
+@pytest.mark.parametrize("height", [None, 0, -8, 8.5, 10**12])
+def test_coco_refuses_an_impossible_image_size(tmp_path, height):
+    with pytest.raises(ValueError, match="height and width"):
+        ims.read_coco(outlines(tmp_path, [[0, 0, 4, 0, 0, 4]], height=height), masks=True)
 
 
 def test_yolo_there_and_back(photos, tmp_path):
