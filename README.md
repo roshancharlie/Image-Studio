@@ -21,7 +21,7 @@ pip install ".[cpu]"
 
 - `cpu`: onnxruntime, for everything that uses a model.
 - `gpu`: onnxruntime-gpu with CUDA and cuDNN, for NVIDIA cards. Install `cpu` or `gpu`, never both.
-- `video`: PyAV, for `read_video`.
+- `video`: PyAV, for reading and writing video.
 
 On an NVIDIA card (driver 580 or newer):
 
@@ -65,6 +65,7 @@ SHA-256, and work offline after that.
 | Moderate sexual content | `moderate` | [Moderate](docs/detection.md#moderate-sexual-content) |
 | Classify images and scenes | `classify`, `scenes` | [Classify images](docs/detection.md#classify-images) |
 | Read text | `read_text` | [Read text](docs/text-and-labels.md#read-text) |
+| Make a wide video vertical | `reframe`, `write_video` | [Reframe](docs/video.md#make-a-wide-video-vertical) |
 | Read and track video | `read_video`, `track` | [Video](docs/video.md#read-video-track-count) |
 | Count and time objects | `paths`, `count_crossings`, `in_zone`, `time_in_zone` | [Video](docs/video.md#read-video-track-count) |
 | Measure speed and area | `calibrate`, `speed`, `area` | [Speed and area](docs/video.md#measure-speed-and-area) |
@@ -95,6 +96,12 @@ found = (ims.detect(image, "person", min_score=0.1) for _, image in frames)
 entered, exited = ims.count_crossings(ims.track(found), (0, 400), (1280, 400))
 ```
 
+Turn a wide video into a vertical one that follows the people in it, with its sound:
+
+```python
+ims.write_video("tall.mp4", ims.reframe("wide.mp4", size=(1080, 1920)), sound="wide.mp4")
+```
+
 Make a YOLO dataset from a folder of photos. Correct the labels before you train:
 
 ```python
@@ -114,6 +121,7 @@ ims.write_yolo(ims.split(labels, "photos"), "photos", "dataset")
   were right.
 - **Speeds are estimates**, not evidence against a driver. The camera must stand still and the ground must be flat.
 - `moderate` rates sexual content only, not violence, gore or hate symbols.
+- **`reframe` picks people, not the story.** In wide shots of many small people a plain centre crop can be better.
 - Face recognition is biometric data, which laws such as the GDPR restrict. Collect gallery photos only with consent.
 
 ## Documentation

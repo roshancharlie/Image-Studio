@@ -38,6 +38,6 @@ and education), [has been asked but not answered](https://github.com/advimman/la
 [confirmed that MIT covers their weights](https://github.com/Picsart-AI-Research/MI-GAN/issues/25).
 
 The `video` extra installs PyAV. Its code is BSD, but its ready-made packages contain FFmpeg (LGPL) with x264 and x265,
-which are GPL or paid ([details](https://github.com/PyAV-Org/PyAV/issues/2270)). Using them on your own server is not
+which are GPL or paid ([details](https://github.com/PyAV-Org/PyAV/issues/2270)). `write_video` uses x264. Using them on your own server is not
 distribution. If you ship a product with PyAV inside, follow the GPL for those parts, buy licences, or build PyAV
 without them. This is not legal advice.

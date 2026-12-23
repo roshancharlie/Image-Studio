@@ -4,8 +4,9 @@ from fractions import Fraction
 
 import numpy as np
 import pytest
+from PIL import Image
 
-from image_studio.video import read_video
+from image_studio.video import read_video, write_video
 
 RED, BLUE = (200, 30, 30), (30, 30, 200)
 
@@ -121,3 +122,68 @@ def test_clear_errors(clip, tmp_path, monkeypatch):
     monkeypatch.setitem(sys.modules, "av", None)
     with pytest.raises(ImportError, match=r"image-studio\[video\]"):
         next(read_video("any.mp4"))
+
+
+def flash_and_beep(path, late, rate):
+    """A video with one white frame and a beep, both 1 second after the sound starts. The picture starts `late`."""
+    av = pytest.importorskip("av")
+    with av.open(str(path), "w") as container:
+        video, audio = container.add_stream("mpeg4", rate=30), container.add_stream("aac", rate=rate, layout="mono")
+        codec = video.codec_context
+        codec.width, codec.height, codec.pix_fmt, codec.time_base = 64, 64, "yuv420p", Fraction(1, 1000)
+        for number in range(45):
+            time = late + number / 30
+            frame = av.VideoFrame.from_ndarray(np.full((64, 64, 3), 255 * (abs(time - 1) < 0.01), np.uint8), "rgb24")
+            frame.pts, frame.time_base = round(time * 1000), codec.time_base
+            container.mux(video.encode(frame))
+        container.mux(video.encode())
+        wave = np.sin(np.arange(2 * rate) * 0.13).astype(np.float32) * (abs(np.arange(2 * rate) - rate - 1000) < 1000)
+        for start in range(0, 2 * rate - 1024, 1024):
+            frame = av.AudioFrame.from_ndarray(wave[None, start:start + 1024].copy(), "fltp", "mono")
+            frame.rate, frame.pts, frame.time_base = rate, start, Fraction(1, rate)
+            container.mux(audio.encode(frame))
+        container.mux(audio.encode())
+
+
+@pytest.mark.parametrize("late, rate", [(0, 48000), (0.5, 48000), (0, 44100), (0.5, 44100)])
+def test_written_sound_stays_with_the_picture(tmp_path, late, rate):
+    av = pytest.importorskip("av")
+    source, copy = tmp_path / "source.mp4", tmp_path / "copy.mp4"
+    flash_and_beep(source, late, rate)
+    write_video(copy, read_video(source), sound=source)
+
+    flash = [seconds for seconds, image in read_video(copy) if np.asarray(image).mean() > 128]
+    with av.open(str(copy)) as container:
+        beep = next(f.time + np.argmax(abs(f.to_ndarray()[0]) > 0.2) / f.rate
+                    for f in container.decode(audio=0) if abs(f.to_ndarray()).max() > 0.2)
+    assert flash == pytest.approx([1 - late], abs=0.001) and beep == pytest.approx(1 - late, abs=1 / 30)
+
+
+def test_written_frames_keep_their_times_and_colours(clip, tmp_path):
+    source, copy = clip([0, 33, 67, 150, 400]), tmp_path / "copy.mp4"
+    write_video(copy, read_video(source), sound=source)  # the clip has no sound: that is fine
+    frames = list(read_video(copy))
+    assert [seconds for seconds, _ in frames] == pytest.approx([0, 0.033, 0.067, 0.15, 0.4], abs=1e-4)
+    assert is_colour(frames[4][1], (52, 20), RED) and is_colour(frames[4][1], (200, 100), BLUE)
+    av = pytest.importorskip("av")
+    with av.open(str(copy)) as container:
+        assert container.streams.video[0].codec_context.colorspace == 1  # without this tag players show other colours
+
+
+def test_a_video_can_be_written_over_itself(clip):
+    path = clip([0, 33, 67])
+    write_video(path, read_video(path))
+    assert len(list(read_video(path))) == 3 and len(list(path.parent.iterdir())) == 1
+
+
+def test_a_failed_write_leaves_the_old_file(tmp_path):
+    pytest.importorskip("av")
+    path = tmp_path / "old.mp4"
+    path.write_bytes(b"old")
+    small, large = Image.new("RGB", (64, 64)), Image.new("RGB", (128, 64))
+    for frames in ([], [(0, small), (0, small)], [(0, small), (1, large)]):
+        with pytest.raises(ValueError):
+            write_video(path, frames)
+    with pytest.raises(ValueError):
+        write_video(tmp_path / "clip.gif", [(0, small)])
+    assert path.read_bytes() == b"old" and len(list(tmp_path.iterdir())) == 1

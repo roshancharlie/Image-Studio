@@ -14,7 +14,7 @@ pip install ".[cpu]"
 
 - `cpu`: onnxruntime, for everything that uses a model.
 - `gpu`: onnxruntime-gpu with CUDA and cuDNN, for NVIDIA cards. Install `cpu` or `gpu`, never both.
-- `video`: PyAV, for `read_video`.
+- `video`: PyAV, for reading and writing video.
 
 ### NVIDIA GPU
 

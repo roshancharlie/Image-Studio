@@ -11,6 +11,7 @@ from PIL import Image, ImageOps
 
 from .image import ImageInput, flatten, load, to_rgb
 from .models import CLIP, fetch, run, session, softmax
+from .video import shots
 
 # How strongly each model separates its similarity scores, as trained (SigLIP 2: exp(4.7245) from Google's weights).
 _SCALE = {"light": 100.0, "heavy": 112.67}
@@ -30,11 +31,6 @@ class Scene:
     scores: dict[str, float]  # as `classify` gives them, best first
 
 
-# A cut: the frame differs from the one before by at least _CUT_LEAST, and by _CUT_RATIO times its neighbours' average.
-_CUT_LEAST, _CUT_RATIO, _AROUND = 15.0, 3.0, 2
-_SHORTEST_SCENE = 0.5  # seconds; a cut sooner after the last one is a flash, not a new scene
-
-
 def scenes(
     frames: Iterable[tuple[float, ImageInput]], labels: Sequence[str], quality: str = "light", every: float = 1.0
 ) -> list[Scene]:
@@ -44,60 +40,31 @@ def scenes(
     One frame per `every` seconds of each scene is classified and the results are averaged.
     """
     texts = _label_features(labels, quality)
+    found = []
+    start = due = features = last = None
 
-    found, times, changes, frames_seen = [], [], [], []
-    shot = {"start": None, "features": None, "due": None}
+    def close():
+        scores = softmax(_SCALE[quality] * texts @ (features / np.linalg.norm(features)))
+        found.append(Scene(start, last, dict(sorted(zip(labels, scores.tolist()), key=lambda pair: -pair[1]))))
 
-    def close(end):
-        features = shot["features"] / np.linalg.norm(shot["features"])
-        scores = softmax(_SCALE[quality] * texts @ features)
-        found.append(Scene(shot["start"], end, dict(sorted(zip(labels, scores.tolist()), key=lambda p: -p[1]))))
-
-    def take(seconds, frame, cut):
-        """Add a frame whose cut decision is final."""
-        if cut and seconds - shot["start"] >= _SHORTEST_SCENE:
-            close(times[-1])
-            shot["start"] = None
-        if shot["start"] is None:
-            shot.update(start=seconds, features=0, due=seconds)
-        if seconds >= shot["due"]:
-            shot["features"] = shot["features"] + _image_features(frame, quality)
-            shot["due"] = seconds + every
-        times.append(seconds)
-
-    previous = None
-    for seconds, image in frames:
-        # Frames from `read_video` are already upright RGB: converting each one again would double the time.
-        frame = image if isinstance(image, Image.Image) and image.mode == "RGB" else flatten(to_rgb(load(image)))
-        small = _small(frame)
-        same_size = previous is not None and small.shape == previous.shape
-        changes.append(_change(small, previous) if same_size else 0.0 if previous is None else 255.0)
-        previous = small
-        frames_seen.append((seconds, frame))
-        # A frame's cut is decided once _AROUND frames after it are known; only those few frames are kept.
-        if len(frames_seen) > _AROUND:
-            index = len(changes) - 1 - _AROUND
-            take(*frames_seen.pop(0), _is_cut(changes, index))
-    for _ in range(len(frames_seen)):
-        index = len(changes) - len(frames_seen)
-        take(*frames_seen.pop(0), _is_cut(changes, index))
-    if shot["start"] is not None:
-        close(times[-1])
+    # Frames from `read_video` are already upright RGB: converting each one again would double the time.
+    ready = (
+        (seconds, image if isinstance(image, Image.Image) and image.mode == "RGB" else flatten(to_rgb(load(image))))
+        for seconds, image in frames
+    )
+    for seconds, frame, first in shots(ready):
+        if first:
+            if last is not None:
+                close()
+            start = due = seconds
+            features = 0
+        if seconds >= due:
+            features = features + _image_features(frame, quality)
+            due = seconds + every
+        last = seconds
+    if last is not None:
+        close()
     return found
-
-
-def _small(frame: Image.Image) -> np.ndarray:
-    return np.asarray(frame.reduce(8).convert("HSV"), np.int16)  # the average of each 8 x 8 block
-
-
-def _change(a: np.ndarray, b: np.ndarray) -> float:
-    """How much a frame differs from the one before: mean change of hue, saturation and brightness, 0 to 255."""
-    return float(np.abs(a - b).mean())
-
-
-def _is_cut(changes: list[float], i: int) -> bool:
-    around = changes[max(1, i - _AROUND):i] + changes[i + 1:i + 1 + _AROUND]
-    return i > 0 and changes[i] >= _CUT_LEAST and changes[i] >= _CUT_RATIO * max(np.mean(around) if around else 0, 1e-6)
 
 
 def _label_features(labels: Sequence[str], quality: str) -> np.ndarray:

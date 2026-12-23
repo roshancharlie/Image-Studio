@@ -17,7 +17,16 @@ for seconds, image in ims.read_video("street.mp4", fps=10):
     print(seconds, image.size)
 ```
 
-<!-- write_video and reframe go here -->
+`ims.write_video(path, frames, sound=None, quality=20)`
+Saves `(seconds, image)` pairs, as `read_video` yields them, as an H.264 video ending in .mp4, .mov or .mkv. Each frame
+keeps its own time. `sound` is a video or sound file whose sound is added, saved as stereo; that of a video stays in
+time with its picture, and it ends with the last frame. A lower `quality` number looks better and makes a larger file:
+18 is hard to tell from the original, 28 is small. An existing file is replaced only once the new one is complete.
+
+```python
+frames = ((seconds, ims.adjust(image, brightness=1.2)) for seconds, image in ims.read_video("in.mp4"))
+ims.write_video("bright.mp4", frames, sound="in.mp4")
+```
 
 `ims.track(frames, min_score=0.5, max_gap=30)`
 Takes one `Detections` per frame, in order, and yields the same detections with `ids` set: the same object keeps the
@@ -74,6 +83,36 @@ inside at both.
 ```python
 ims.time_in_zone(tracks, zone, times)      # {1: 4.2, 3: 0.8}
 ```
+
+## Make a wide video vertical
+
+`ims.reframe(path, size=(1080, 1920))`
+Yields `(seconds, image)` cropped to the shape of `size`. The crop follows faces, then people whose face is not seen,
+then other objects, and stays in the middle when nothing is found. It is planned a whole shot ahead, so it keeps still
+when it can, moves gently, and jumps only at cuts. Tall videos can be made wide the same way. Needs
+`pip install ".[cpu,video]"`.
+
+```python
+ims.write_video("tall.mp4", ims.reframe("wide.mp4", size=(1080, 1920)), sound="wide.mp4")
+```
+
+How often the main person's face (or body, if no face is seen) was fully inside a 9:16 crop, on six short clips. The
+last two were not looked at while the method was chosen:
+
+| Clip | Centre crop | `reframe` |
+|---|---|---|
+| Film, 9 shots | 9% | 86% |
+| Two people | 0% | 99% |
+| People walking | 72% | 96% |
+| Wide group dance | 80% | 66% |
+| Classroom | 17% | 81% |
+| Second dance (8 moments only) | 12% | 25% |
+
+- **Watch the result before you publish it.** In wide shots of many small people there is no clear main person, and a
+  centre crop can be better.
+- It does not know who is speaking. Two people far apart do not both fit: it stays with the larger one.
+- Fades between shots are not seen as cuts, so the camera slides through them.
+- The file is read twice. 45 seconds of 720p film took 57 seconds on a laptop processor (i7-14650HX).
 
 ## Measure speed and area
 
