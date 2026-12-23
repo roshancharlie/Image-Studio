@@ -107,17 +107,32 @@ ims.blur("street.jpg", ims.detect_plates("street.jpg").boxes).save("safe.jpg")
 
 | Photos | Plates hidden |
 |---|---|
-| Parking cameras, mostly Vietnamese (294 photos) | 94% |
-| Open Images (300 photos with plates) | 86%; under 32 pixels wide: 49% |
-| Indian vehicles (47 photos) | 81% |
-| Nepali vehicles (131 photos) | 34%; on motorbikes: 10% |
+| Parking cameras, mostly Vietnamese (294 photos) | 90% |
+| Open Images (300 photos with plates) | 83%; under 32 pixels wide: 46% |
+| Indian vehicles (47 photos) | 77% |
+| Nepali vehicles (131 photos) | 29%; on motorbikes: 10% |
 
 The model was trained on other Open Images photos, so that row flatters it. In 300 photos without plates it marked 97
 things, mostly headlights, displays and signs. A `min_score` of 0.2 hides 1 to 6 points more plates, and marks almost
 twice as many wrong things.
 
-Long curved plates on the front of motorbikes are missed most. Hiding all writing on motorbikes as well took 66 Nepali
-photos from 35% to 67%. It also hides brand names and stickers, and adds about 1.5 boxes per photo:
+Long curved plates on the front of motorbikes are missed most. If you know that the photos show vehicles, ask `find` as
+well. That took 118 Nepali photos from 28% to 60% hidden, and 41 Indian ones from 78% to 93%:
+
+```python
+import numpy as np
+
+photo = ims.load("street.jpg")
+boxes = [ims.detect_plates(photo).boxes, ims.find(photo, "number plate").boxes]
+ims.blur(photo, np.concatenate(boxes)).save("safe.jpg")
+```
+
+It takes a few seconds per photo. `detect_plates` does not do this by itself, because in photos without plates `find`
+marked about one more thing in every 2 to 3 photos, such as signs, displays and whole cars. On Open Images and parking
+cameras it hid only 1 to 2 points more.
+
+Hiding all writing on motorbikes instead does as much for the Nepali photos (59%), and both together reach 72%. It also
+hides brand names and stickers, and adds about 1.5 boxes per photo:
 
 ```python
 import numpy as np
