@@ -76,6 +76,7 @@ def test_transparent_results_are_saved_as_png(photos, monkeypatch):
     (("upscale", "x.png", "x.jpg"), "does not exist"),
     (("reframe", "in", "out"), "not a video"),
     (("blur", "in", "out", "--faces", "--sliced"), "needs --objects"),
+    (("blur", "in", "out", "--find", "glove", "--sliced"), "needs --objects"),
     (("check", "in/a.jpg"), "not a folder"),
 ])
 def test_mistakes_are_explained_and_change_nothing(photos, one_face, capsys, arguments, message):
@@ -93,7 +94,8 @@ def test_a_result_never_lands_on_another_original(tmp_path, one_face, capsys):
 
 
 @pytest.mark.parametrize("option", [
-    ("erase", "--objects", "persn"), ("erase", "--objects", ","), ("remove-background", "--background", "wite"),
+    ("erase", "--objects", "persn"), ("erase", "--objects", ","), ("blur", "--find", ","),
+    ("remove-background", "--background", "wite"),
     ("reframe", "--size", "big")])
 def test_wrong_values_stop_before_the_first_photo(photos, capsys, option):
     with pytest.raises(SystemExit):
@@ -131,3 +133,24 @@ def test_erase_uses_the_outlines(photos, monkeypatch):
     monkeypatch.setattr(cli, "erase", lambda photo, mask, *how: asked.append((mask.shape, *how)) or photo)
     assert run(photos, "erase", "in/a.jpg", "x.png", "--objects", "person, car") == 0
     assert asked == [((30, 40), "light", 4)]
+
+
+def test_find_gets_the_names_and_its_boxes_join_the_others(photos, one_face, monkeypatch, capsys):
+    asked = []
+    found = ims.Detections(np.array([[0, 0, 5, 5]], float), np.ones(1), ["helmet"])
+    monkeypatch.setattr(cli, "_pieces", lambda name: [1])
+    monkeypatch.setattr(cli, "find", lambda photo, names: asked.append(names) or found)
+    assert run(photos, "blur", "in/a.jpg", "x.png", "--faces", "--find", "helmet, car logo") == 0
+    assert asked == [["helmet", "car logo"]] and "2 hidden" in capsys.readouterr().out
+
+
+def test_an_unreadable_name_stops_before_the_first_photo(photos, monkeypatch, capsys):
+    def pieces(name):
+        if name != "helmet":
+            raise ValueError(f"cannot read {name!r}")
+
+    monkeypatch.setattr(cli, "_pieces", pieces)
+    monkeypatch.setattr(cli, "find", lambda photo, names: pytest.fail("a photo was read"))
+    assert run(photos, "blur", "in", "out", "--find", "helmet,xyz") == 1
+    shown = capsys.readouterr()
+    assert shown.err.count("cannot read") == 1 and "FAILED" not in shown.err and not (photos / "out").exists()

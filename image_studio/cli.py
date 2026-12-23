@@ -12,6 +12,7 @@ from .blur import blur
 from .detect import _CLASSES, detect, detect_faces, detect_plates, segment
 from .edit import save
 from .enhance import upscale
+from .find import _pieces, find
 from .image import image_names, load
 from .inpaint import erase
 from .quality import check_folder
@@ -48,6 +49,7 @@ def _parser() -> argparse.ArgumentParser:
     hide.add_argument("--faces", action="store_true")
     hide.add_argument("--plates", action="store_true", help="number plates")
     hide.add_argument("--objects", type=_names, default=[], help="such as person,car (the 80 COCO classes)")
+    hide.add_argument("--find", type=_list, default=[], help="any English names, such as helmet,number plate")
     hide.add_argument("--sliced", action="store_true", help="find small --objects in large photos; much slower")
     hide.add_argument("--style", choices=["blur", "pixelate", "solid"], default="blur")
 
@@ -73,9 +75,16 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _names(text: str) -> list[str]:
+def _list(text: str) -> list[str]:
     names = [name.strip() for name in text.split(",") if name.strip()]
-    if not names or not set(names) <= set(filter(None, _CLASSES)):
+    if not names:
+        raise argparse.ArgumentTypeError(f"{text!r} has no names")
+    return names
+
+
+def _names(text: str) -> list[str]:
+    names = _list(text)
+    if not set(names) <= set(filter(None, _CLASSES)):
         raise argparse.ArgumentTypeError(f"{text!r}: use names from {', '.join(sorted(filter(None, _CLASSES)))}")
     return names
 
@@ -97,15 +106,18 @@ def _size(text: str) -> tuple[int, int]:
 
 
 def _blur(options) -> int:
-    if not (options.faces or options.plates or options.objects):
-        raise ValueError("say what to hide: --faces, --plates or --objects person,car")
+    if not (options.faces or options.plates or options.objects or options.find):
+        raise ValueError("say what to hide: --faces, --plates, --objects person,car or --find helmet")
     if options.sliced and not options.objects:
         raise ValueError("--sliced needs --objects")
+    for name in options.find:
+        _pieces(name)  # a name that cannot be read stops the run once, not at every photo
 
     def edit(photo):
         found = [detect_faces(photo).boxes] if options.faces else []
         found += [detect_plates(photo).boxes] if options.plates else []
         found += [detect(photo, options.objects, sliced=options.sliced).boxes] if options.objects else []
+        found += [find(photo, options.find).boxes] if options.find else []
         boxes = np.concatenate(found)
         return blur(photo, boxes, options.style), f"{len(boxes)} hidden"
 

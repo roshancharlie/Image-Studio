@@ -7,6 +7,7 @@
 image-studio blur photos safe --faces --plates
 image-studio blur photos safe --objects person,car --style solid
 image-studio blur crowds safe --objects person --sliced
+image-studio blur photos safe --find "helmet,number plate"
 image-studio check photos
 image-studio remove-background photos cutouts
 image-studio remove-background shoe.jpg shoe-white.jpg --background white --quality heavy
@@ -26,6 +27,8 @@ image-studio reframe wide.mp4 tall.mp4 --size 1080x1920
   0. Check the results before you publish them.
 - `--sliced` finds small `--objects` in large photos, such as people far away. It is much slower and marks more wrong
   things. See [Detect](detection.md#detect-objects-and-faces).
+- `--find` takes any English name, also outside the 80 classes. It takes about 2.5 s per name and photo, and goes by
+  the main word, so check the results. See [Detect](detection.md#detect-objects-and-faces).
 - `check` lists photos that may need a look, such as blurry ones, copies and damaged files. It changes nothing, and the
   exit code is 0 also when it lists some. See [Check quality](images.md#check-quality).
 - Needs the `cpu` or `gpu` extra, and `video` for `reframe`. `check` needs neither. See [Install](install.md).
