@@ -3,6 +3,7 @@ import hashlib
 import io
 import sys
 import threading
+import urllib.error
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from types import SimpleNamespace
 
@@ -155,6 +156,56 @@ def test_download_resumes_after_dropped_connections(model_server):
     assert model_server.requests == 8  # served from the cache
 
 
+@pytest.mark.parametrize("host, token, works", [
+    ("huggingface.co", "right", True), ("huggingface.co", "wrong", False), ("huggingface.co", "", False),
+    ("example.com", "right", False),
+])
+def test_only_hugging_face_gets_the_token_and_only_when_it_asks(monkeypatch, tmp_path, host, token, works):
+    sent = []
+
+    def urlopen(request, timeout):
+        sent.append(request.unredirected_hdrs.get("Authorization"))
+        assert "Authorization" not in request.headers  # those would follow a redirect to another server
+        if sent[-1] != "Bearer right":
+            raise urllib.error.HTTPError(request.full_url, 401, "Unauthorized", {}, None)
+        body = io.BytesIO(b"model")
+        body.status, body.length = 206, 5
+        return body
+
+    monkeypatch.setattr(models.urllib.request, "urlopen", urlopen)
+    monkeypatch.setenv("HF_TOKEN", token)
+    monkeypatch.setenv("HF_HOME", str(tmp_path))  # no saved login there
+    file = io.BytesIO()
+    if works:
+        models._download(f"https://{host}/me/model/resolve/1/a.onnx", file)
+        assert file.getvalue() == b"model" and sent == [None, "Bearer right"]
+    else:
+        error = PermissionError if host == "huggingface.co" else urllib.error.HTTPError
+        with pytest.raises(error, match="https://huggingface.co/me/model," if error is PermissionError else "401"):
+            models._download(f"https://{host}/me/model/resolve/1/a.onnx", file)
+        assert sent == ([None, "Bearer wrong"] if token == "wrong" else [None])
+
+
+def test_a_research_only_model_says_so_in_the_log_and_the_error(monkeypatch, tmp_path, caplog):
+    def urlopen(request, timeout):
+        raise urllib.error.HTTPError(request.full_url, 401, "Unauthorized", {}, None)
+
+    monkeypatch.setattr(models.urllib.request, "urlopen", urlopen)
+    monkeypatch.setattr(models, "CACHE", tmp_path)
+    monkeypatch.setattr(models, "_hugging_face_token", lambda: None)
+    with pytest.raises(PermissionError, match="licence of adaface is research only"):
+        models.fetch("adaface")
+    assert "research only" in caplog.text
+
+
+def test_the_saved_hugging_face_login_is_found(monkeypatch, tmp_path):
+    monkeypatch.delenv("HF_TOKEN", raising=False)
+    monkeypatch.setenv("HF_HOME", str(tmp_path))
+    assert models._hugging_face_token() is None
+    (tmp_path / "token").write_text("saved\n")
+    assert models._hugging_face_token() == "saved"
+
+
 def test_download_works_without_range_support(model_server):
     model_server.ranges = False
     assert models.fetch("test").read_bytes() == model_server.body
@@ -164,7 +215,7 @@ def test_download_works_without_range_support(model_server):
 def test_interrupted_download_continues_on_the_next_call(model_server, monkeypatch, received):
     original = model_server.body
 
-    def interrupted(url, file):
+    def interrupted(url, file, limits):
         file.write(original[:received])
         raise KeyboardInterrupt
 

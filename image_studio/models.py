@@ -153,7 +153,7 @@ MODELS = {
         "licence": "Apache-2.0",
     },
     "adaface": {
-        "url": "https://huggingface.co/roshanmlds/adaface-ir50-webface4m-onnx/resolve/"
+        "url": "https://huggingface.co/roshanmlds/image-studio/resolve/"
         "acb4590c1818c7c76831081460de388ebcd8654c/adaface_ir50_webface4m.onnx",
         "sha256": "e7bdd024abf2e868d22a079cc75d753083ee8f829c7c452ed3823e7306a8bcba",
         "licence": "research only (WebFace4M terms)",
@@ -185,6 +185,9 @@ def fetch(name: str) -> Path:
         return path
 
     log.warning("Downloading %s to %s (first use only)", name, CACHE)
+    limits = f"Warning: the licence of {name} is {model['licence']}." if "research" in model["licence"] else ""
+    if limits:
+        log.warning(limits)
     CACHE.mkdir(parents=True, exist_ok=True)
     # Work on a private file and rename it when verified, so nobody ever loads a partial model.
     handle, partial = tempfile.mkstemp(dir=CACHE, suffix=".tmp")
@@ -194,7 +197,7 @@ def fetch(name: str) -> Path:
         os.replace(leftover, partial)
     try:
         with open(partial, "a+b") as file:
-            _download(model["url"], file)
+            _download(model["url"], file, limits)
             file.seek(0)
             digest = hashlib.file_digest(file, "sha256").hexdigest()
     except BaseException:
@@ -207,12 +210,17 @@ def fetch(name: str) -> Path:
     return path
 
 
-def _download(url: str, file) -> None:
-    """Write `url` to `file`, resuming after dropped connections. Gives up after 5 tries without progress."""
-    stalled = 0
+def _download(url: str, file, limits: str = "") -> None:
+    """Write `url` to `file`, resuming after dropped connections. Gives up after 5 tries without progress.
+
+    `limits` is a warning about the licence, for the error when a login is needed.
+    """
+    stalled, token = 0, None
     while True:
         start = file.tell()
         request = urllib.request.Request(url, headers={"Range": f"bytes={start}-"})
+        if token:
+            request.add_unredirected_header("Authorization", f"Bearer {token}")  # never sent on to the file server
         try:
             with urllib.request.urlopen(request, timeout=60) as response:
                 if response.status != 206:  # the server ignored Range and is sending the whole file
@@ -226,13 +234,32 @@ def _download(url: str, file) -> None:
         except urllib.error.HTTPError as refused:
             if refused.code == 416 and start:  # nothing left to send: the file was already complete
                 return
-            raise
+            if refused.code not in (401, 403) or urllib.parse.urlsplit(url).hostname != "huggingface.co":
+                raise
+            if token or not (token := _hugging_face_token()):
+                page = url.split("/resolve/")[0]
+                raise PermissionError(
+                    f"This model needs a Hugging Face account. Accept its terms at {page}, create a read token at "
+                    f"https://huggingface.co/settings/tokens, and set it as HF_TOKEN or run: hf auth login. {limits}"
+                ) from None
+            continue
         except (OSError, HTTPException) as caught:
             error = caught
         stalled = 0 if file.tell() > start else stalled + 1
         if stalled == 5:
             raise OSError(f"Could not download {url}: {error}") from error
         time.sleep(2 ** stalled)
+
+
+def _hugging_face_token() -> str | None:
+    """The user's token, from where Hugging Face's own tools keep it."""
+    if token := os.environ.get("HF_TOKEN", "").strip():
+        return token
+    home = os.environ.get("HF_HOME") or Path.home() / ".cache" / "huggingface"
+    try:
+        return Path(home, "token").read_text(encoding="utf-8").strip() or None
+    except OSError:
+        return None
 
 
 @lru_cache(maxsize=None)

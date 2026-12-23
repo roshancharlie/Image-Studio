@@ -17,7 +17,7 @@ The code is Apache 2.0. The models keep their own licences.
 | SigLIP 2 base ([ONNX copy by onnx-community](https://huggingface.co/onnx-community/siglip2-base-patch16-224-ONNX)) | `classify` (heavy) | Apache 2.0 |
 | PP-OCRv6 small detection and recognition, and its character list | `read_text` | Apache 2.0 |
 | PP-OCRv5 Devanagari recognition, and its character list | `read_text(script="devanagari")` | Apache 2.0 |
-| AdaFace IR50 WebFace4M ([ONNX conversion](https://huggingface.co/roshanmlds/adaface-ir50-webface4m-onnx)) | `match_face` | none given; follow WebFace4M's terms (research only) |
+| AdaFace IR50 WebFace4M ([ONNX conversion](https://huggingface.co/roshanmlds/image-studio)) | `match_face` | none given; follow WebFace4M's terms (research only) |
 | Youtu ReID baseline (OpenCV Zoo) | `same_person` | Apache 2.0 |
 | MI-GAN 512 Places2 pipeline | `erase` (light) | MIT |
 | RealPLKSR x2, x4 ([ONNX copy by darktable](https://huggingface.co/darktable-org/upscale-realplksr-onnx)) | `upscale` | MIT |

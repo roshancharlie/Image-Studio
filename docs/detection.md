@@ -77,6 +77,7 @@ ims.blur("street.jpg", faces.boxes, style="pixelate").save("safe.jpg")
 ## Match faces and people
 
 `ims.match_face(image, gallery, min_score=0.6) -> Detections`
+The first use needs a [Hugging Face login](install.md#models-that-need-a-hugging-face-login).
 Finds the faces in `image` and names the ones that match a person in `gallery`, a dict of name to one or more photos of
 that person. Each face gets the best match's name, "unknown" when nobody in the gallery matches, or "unsure" when the
 face is too small (under 15 pixels between the eyes) or too unclear to judge. `scores` are the similarities to the best

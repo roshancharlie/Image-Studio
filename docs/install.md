@@ -47,6 +47,16 @@ Every function takes a path, encoded bytes, a PIL image, or a uint8 RGB numpy ar
 first with `array[..., ::-1]`. Functions that return an image return a PIL image. All examples use
 `import image_studio as ims`.
 
+### Models that need a Hugging Face login
+
+`match_face` uses a research-only model, so its download asks you to accept the terms first. Once per computer:
+
+1. Sign in to Hugging Face and accept the terms on the [model page](https://huggingface.co/roshanmlds/image-studio).
+2. Create a read token in your [token settings](https://huggingface.co/settings/tokens).
+3. Run `hf auth login`, or set the token as the environment variable `HF_TOKEN`.
+
+The token is sent to huggingface.co only, and only when a download asks for it. All other models need no account.
+
 ## Develop
 
 ```

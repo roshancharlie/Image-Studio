@@ -45,7 +45,8 @@ for label, score, box in zip(found.labels, found.scores, found.boxes):
 
 Functions that take an image accept a path, encoded bytes, a PIL image or a uint8 RGB numpy array. OpenCV
 arrays are BGR: flip them first with `array[..., ::-1]`. Models download on first use, are checked against a fixed
-SHA-256, and work offline after that.
+SHA-256, and work offline after that. Only `match_face` needs a free
+[Hugging Face login](docs/install.md#models-that-need-a-hugging-face-login).
 
 ## Features
 
