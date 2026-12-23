@@ -1,0 +1,166 @@
+# Detection and people
+
+All examples use `import image_studio as ims`.
+See [what a function accepts](install.md#models-and-inputs). Back to the [README](../README.md).
+
+## Detect objects and faces
+
+`ims.detect(image, classes=None, quality="light", min_score=0.5) -> Detections`
+Finds the 80 COCO classes, such as person, car, dog or laptop. `classes` is a name or a list of names to keep. `quality`
+is "light" (RF-DETR Nano) or "heavy" (RF-DETR Large). Lower `min_score` finds more objects and more mistakes.
+
+`Detections` has `boxes` (n x 4 array: left, top, right, bottom in pixels of the upright image), `scores`, `labels`, and
+`ids` (None unless the frames went through `track`). Item i of each field describes object i, best score first.
+
+```python
+found = ims.detect("street.jpg", classes="person", min_score=0.4)
+for label, score, box in zip(found.labels, found.scores, found.boxes):
+    print(label, score, box)
+```
+
+`ims.detect_faces(image, min_score=0.6) -> Detections`
+Finds faces from about 10 pixels wide with YuNet. It says where a face is, never whose it is. Labels are all "face".
+
+```python
+faces = ims.detect_faces("street.jpg")
+```
+
+`ims.detect_plates(image, min_score=0.3) -> Detections`
+Finds the number plates of vehicles with a small D-FINE model (18 MB). It says where a plate is and does not read it.
+Labels are all "number plate".
+
+```python
+ims.blur("street.jpg", ims.detect_plates("street.jpg").boxes).save("safe.jpg")
+```
+
+**It misses plates, so check every photo before you publish it.** Plates hidden by the line above, meaning that at least
+90% of the plate lies under the blur:
+
+| Photos | Plates hidden |
+|---|---|
+| Parking cameras, mostly Vietnamese (294 photos) | 94% |
+| Open Images (300 photos with plates) | 86%; under 32 pixels wide: 49% |
+| Indian vehicles (47 photos) | 81% |
+| Nepali vehicles (131 photos) | 34%; on motorbikes: 10% |
+
+The model was trained on other Open Images photos, so that row flatters it. In 300 photos without plates it marked 97
+things, mostly headlights, displays and signs. A `min_score` of 0.2 hides 1 to 6 points more plates, and marks almost
+twice as many wrong things.
+
+Long curved plates on the front of motorbikes are missed most. Hiding all writing on motorbikes as well took 66 Nepali
+photos from 35% to 67%. It also hides brand names and stickers, and adds about 1.5 boxes per photo:
+
+```python
+import numpy as np
+
+photo = ims.load("street.jpg")
+boxes = [ims.detect_plates(photo).boxes]
+for left, top, right, bottom in ims.detect(photo, classes="motorcycle", min_score=0.3).boxes.round():
+    lines = ims.read_text(photo.crop((left, top, right, bottom)), min_score=0).boxes
+    boxes.append(np.hstack([lines.min(axis=1), lines.max(axis=1)]) + [left, top, left, top])
+ims.blur(photo, np.concatenate(boxes)).save("safe.jpg")
+```
+
+`ims.blur(image, boxes, style="blur", margin=0.1)`
+Hides the boxes. `style` is "blur", "pixelate" or "solid" (black). `margin` grows each box by that share of its size on
+every side. Only a few average colours of each box are kept and the result has no metadata, so the original cannot be
+sharpened back. "solid" hides the most.
+
+```python
+ims.blur("street.jpg", faces.boxes, style="pixelate").save("safe.jpg")
+```
+
+- No detector finds everything. If privacy matters, let a person check the result before you publish.
+- Small or hidden objects are missed most often.
+- An object outside the 80 classes can get the nearest name.
+
+## Match faces and people
+
+`ims.match_face(image, gallery, min_score=0.6) -> Detections`
+Finds the faces in `image` and names the ones that match a person in `gallery`, a dict of name to one or more photos of
+that person. Each face gets the best match's name, "unknown" when nobody in the gallery matches, or "unsure" when the
+face is too small (under 15 pixels between the eyes) or too unclear to judge. `scores` are the similarities to the best
+match, from -1 to 1; 0.30 and above counts as a match. Nothing is stored: the gallery is read on every call.
+
+```python
+gallery = {"Asha": ["asha-1.jpg", "asha-2.jpg"], "Ravi": "ravi.jpg"}
+found = ims.match_face("team-photo.jpg", gallery)
+for box, name, score in zip(found.boxes, found.labels, found.scores):
+    print(name, round(float(score), 2))
+```
+
+- Gallery photos must show a clear face; one that is too small or unclear is refused with an error, since it would
+  give wrong matches later. Several photos per person, from different days, make matches more reliable.
+- On 2,400 hard pairs (turned heads and age gaps, from CPLFW and CALFW), it was right for 95%. At the 0.30 cut, 0.5%
+  of pairs of strangers matched and 89% of real pairs did. Front-facing photos do better. OpenCV's SFace scored 90% on
+  the same pairs.
+- Face recognition is biometric data, which laws such as the GDPR restrict. Collect gallery photos only with consent.
+- About 0.25 s per photo on a laptop CPU, after a first call that loads the model.
+
+`ims.same_person(a, b) -> float`
+How alike two pictures of whole people are, from -1 to 1, by build and clothes, without using the face. Give it crops
+of one person each, such as boxes from `detect`, taken in different frames or by different cameras.
+
+```python
+people = ims.detect(frame, "person")
+a, b = (frame.crop(tuple(box)) for box in people.boxes[:2])
+print(ims.same_person(a, b))
+```
+
+- 0.44 and above counts as the same person. On VIPeR (632 people, each seen by two cameras, not used in training), 1%
+  of pairs of strangers reached 0.44 and 70% of real pairs did. Picking the closest of all 632 found the right person
+  first for 47%, and among the top five for 67%.
+- Clothes count for a lot: the same person in a different coat scores low, and two people in similar clothes can score
+  high. Use it to link sightings within a day, not to recognise someone.
+
+## Moderate sexual content
+
+`ims.moderate(image) -> Moderation(level, low, medium, high)`
+`level` is "neutral", "low", "medium" or "high". `low`, `medium` and `high` are the chance, 0 to 1, that the image is at
+that level or above, so you can set your own limit.
+
+```python
+result = ims.moderate("upload.jpg")        # Moderation(level='neutral', low=0.01, medium=0.01, high=0.01)
+if result.medium > 0.5:
+    print("hold for a person to check")
+```
+
+- Only sexual content is rated. Violence, gore and hate symbols are not covered.
+- Nude art and breastfeeding are flagged, also as "high". So are some sport and massage photos. Let a person decide
+  before you remove something or block someone.
+- It was not tested on explicit images. How much it catches rests on
+  [Freepik's own test](https://huggingface.co/Freepik/nsfw_image_detector#model-performance-comparison), measured on the
+  original model. This library uses a 16-bit ONNX copy.
+
+## Classify images
+
+`ims.classify(image, labels, quality="light") -> dict[str, float]`
+Scores each label you write against the image and returns them best first. The scores add up to 1, so the labels
+compete: include every answer you would accept, and a catch-all such as "something else" if the image may fit none.
+
+```python
+scores = ims.classify("tiger.jpg", ["beach", "office", "kitchen", "forest"])
+best = next(iter(scores))                 # "forest"
+print(scores)                             # {'forest': 0.89, 'office': 0.11, 'beach': 0.0, 'kitchen': 0.0}
+```
+
+- Light uses CLIP ViT-B/32 (downloads 300 MB), heavy SigLIP 2 base (785 MB). On 900 scene photos from SUN397 (397 kinds
+  of place) the right label came first for 65% with light and 74% with heavy. On a laptop CPU an image takes about
+  0.06 s light and 0.3 s heavy, and each new label 3 ms light and 28 ms heavy.
+- Each label is sent as "a photo of the beach.". A label that starts with "a", "an" or "the" keeps its own article.
+- Labels are cached, so calling it again with the same labels only looks at the new image.
+- English labels work best.
+
+`ims.scenes(frames, labels, quality="light", every=1.0) -> list[Scene(start, end, scores)]`
+Splits a video into scenes at hard cuts and classifies each scene. `frames` are (seconds, image) pairs: pass every
+frame, as `read_video` gives them without `fps`, because cuts are found between neighbouring frames. One frame per
+`every` seconds of each scene is classified, and the scores are averaged. `start` and `end` are the times of its first
+and last frame.
+
+```python
+for scene in ims.scenes(ims.read_video("holiday.mp4"), ["beach", "city street", "restaurant", "hotel room"]):
+    print(f"{scene.start:6.1f} to {scene.end:6.1f} s", next(iter(scene.scores)))
+```
+
+- Only hard cuts are found. Fades and dissolves are usually not split, and a scene shorter than 0.5 s joins the next.
+- A change of frame size counts as a cut, so joined clips of different sizes are split where they meet.

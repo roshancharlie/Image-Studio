@@ -1,0 +1,171 @@
+# Images
+
+All examples use `import image_studio as ims`.
+See [what a function accepts](install.md#models-and-inputs). Back to the [README](../README.md).
+
+## Load, edit and save
+
+`ims.load(image)`
+Returns an upright PIL image (EXIF rotation applied). Use Pillow's own methods for resize, crop and rotate.
+
+```python
+photo = ims.load("photo.jpg")
+photo = photo.resize((800, 600)).rotate(90, expand=True)
+```
+
+`ims.save(image, path, quality=85)`
+Writes the image in the format of the file extension. GPS, camera details and comments are removed. Colours are
+converted to sRGB. Transparent images get a white background when the format is JPEG.
+
+```python
+ims.save("photo.png", "photo.webp", quality=80)
+```
+
+`ims.encode(image, format, quality=85) -> bytes`
+The same as `save`, but returns the bytes. `format` is "jpeg", "png", "webp", "avif" and so on.
+
+```python
+data = ims.encode("photo.jpg", "avif")
+```
+
+`ims.adjust(image, brightness=1, contrast=1, saturation=1, sharpness=1)`
+1 keeps a property as it is, 0 removes it, 2 doubles it.
+
+```python
+ims.adjust("photo.jpg", brightness=1.1, saturation=0.8).save("out.jpg")
+```
+
+`ims.watermark(image, text=None, logo=None, position="bottom-right", opacity=0.5, size=0.3, font=None)`
+Puts text or a logo on the image. Give exactly one of `text` and `logo`. `position` is "top-left", "top-right",
+"center", "bottom-left" or "bottom-right". `size` is the largest share of the width and height the mark may take. The
+built-in font has Latin letters only: pass a .ttf file as `font` for other scripts.
+
+```python
+ims.watermark("photo.jpg", text="(c) Me", opacity=0.5).save("marked.jpg")
+ims.watermark("photo.jpg", logo="logo.png", position="top-left", size=0.2).save("marked.jpg")
+```
+
+Only `save` and `encode` promise a file without metadata. `load(...).save(...)` is plain Pillow and can keep some.
+16-bit images become 8-bit, and only the first frame of an animation is used.
+
+## Remove a background
+
+`ims.remove_background(image, background=None, quality="light", device="auto", half=False)`
+Cuts out the subject. Returns RGBA, or RGB on top of `background` (a colour name or tuple) when you give one. `quality`
+is "light" (ISNet, 179 MB) or "heavy" (BiRefNet lite, 224 MB). Heavy has cleaner edges, is slower, and needs about 6 GB
+of free memory.
+
+```python
+ims.remove_background("photo.jpg").save("cutout.png")
+ims.remove_background("photo.jpg", background="white", quality="heavy").save("on-white.jpg")
+ims.remove_background("photo.jpg", quality="heavy", half=True)  # on a GPU: same cutout, much faster
+```
+
+- `device`: "auto" uses the GPU when it can, "cpu" never does. Use "cpu" to keep the GPU free for other work.
+- `half=True` (heavy only) uses a 16-bit copy of the same model (115 MB). On an 8 GB RTX 5050 laptop card it took 0.34 s
+  a photo instead of 2.3 s and used 1.7 GB less GPU memory. On 44 photos its masks matched the full model's (median
+  overlap 99.94%, worst 99.24%). On the CPU it is no faster (6.5 s), so it only helps on a GPU.
+
+## Erase objects
+
+`ims.erase(image, mask, quality="light") -> Image`
+Removes what `mask` covers and fills the gap from its surroundings. `mask` is an image of the same size; every pixel
+that is not black is removed. The mask is widened by 4 pixels, because masks hug the object and its edge would show.
+Each separate area is filled in its own crop, and pixels outside the mask do not change. `quality` is "light" (MI-GAN,
+28 MB) or "heavy" (LaMa, 208 MB). Heavy leaves fewer marks. On a laptop CPU, removing a person from a 1920x1080 photo
+takes about 0.6 s light and 2.3 s heavy.
+
+```python
+from PIL import Image, ImageDraw
+
+photo = ims.load("street.jpg")
+mask = Image.new("L", photo.size)
+for box in ims.detect(photo, "person").boxes:
+    ImageDraw.Draw(mask).rectangle(box.tolist(), fill=255)
+ims.erase(photo, mask, quality="heavy").save("empty-street.jpg")
+```
+
+- Small and medium holes on backgrounds such as walls, sky, grass and roads fill well. A large hole across an object,
+  such as half a car, comes back blurred: neither model can invent the missing half.
+- Shadows and reflections are not part of a detected box; add them to the mask to remove them too.
+
+## Upscale
+
+`ims.upscale(image, scale=2) -> Image`
+Makes an image 2 or 4 times larger with RealPLKSR (30 MB per scale), which draws fine detail where resizing would blur.
+Large images are done in overlapping tiles that are blended, so no seams show.
+
+```python
+ims.upscale("small.jpg", scale=4).save("large.png")
+```
+
+- On crops of real photos shrunk to half size, x2 came back closer to the original than bicubic resizing (32.9 against
+  31.1 dB PSNR). At x4 it is much sharper than bicubic, but invents texture: leaves and grass in a small, compressed
+  photo can look painted.
+- It is slow on a CPU: the image is processed in pieces of 512x512 pixels at x2 (about 10 s each on a laptop CPU) or
+  256x256 at x4 (about 2 s each). A 640x480 photo takes about 20 s at x2 and 13 s at x4. The result is held in memory
+  as 32-bit numbers, so x4 of a 12-megapixel photo needs about 3 GB.
+
+## Make ads
+
+`ims.make_ad(product, background="white", logo=None, text=None, sizes=ims.ads.SIZES, font=None, shadow=True) -> dict`
+Lays out the real product, a logo and a text in each ad size, and returns `{name: RGB image}`. Nothing is redrawn: a
+product photo without transparency is cut out with `remove_background`, a transparent one is used as it is. The default
+sizes are square 1080x1080, portrait 1080x1350, story 1080x1920 and landscape 1200x628; pass your own as
+`{"name": (width, height)}`.
+
+```python
+ads = ims.make_ad("bottle.jpg", "beach.jpg", logo="logo.png", text="SUMMER SALE\n50% OFF")
+for name, ad in ads.items():
+    ims.save(ad, f"ad-{name}.jpg")
+```
+
+- `background` is a colour ("white", "#1e3c78", (30, 60, 120)) or an image. An image is cropped to each size where it
+  keeps the most of what `detect` and `detect_faces` find, or around its centre when they find nothing. On 150 COCO
+  photos this kept the largest object whole in 73% of square crops (centre crop: 51%) and 52% of story crops (25%).
+  Cropping towards edges and texture, as some tools do, did worse than the centre.
+- The logo goes top left, the product in the middle with a soft shadow (`shadow=False` leaves it out). Each line of
+  text is 8% of the height, or less when it is wide. Everything stays 5% of the shorter side away from the edges.
+- On ads wider than 3:2, such as a 970x250 billboard or a 728x90 banner, the product takes the left 45% when that
+  shows it larger, and the logo and text share the column beside it at up to the full height. A wide product such as
+  a car on a 1200x628 ad stays stacked, because side by side would shrink it. Sizes down to 50 pixels work (320x50);
+  text smaller than 10 pixels a line is refused.
+- 9:16 sizes keep the logo, product and text out of the top 14%, the bottom 35% and 6% at each side, where Instagram
+  and Facebook draw their buttons (Meta's Ads Guide for Stories and Reels).
+- The text goes as low and as centred as it stays readable, in black or white, never over the product or the logo. It
+  is readable when, behind each letter, under 10% of the pixels have less than 3:1 contrast with it. On 152 photos that
+  rule never let through text that OCR could not read back. The usual rule, the contrast with the average colour, let
+  through 3% unreadable. Where no place passes, the text gets a half-dark box behind it (at least 4:1 contrast).
+- The logo gets a plate (light behind a dark logo, dark behind a light one) where, behind any letter-sized part of
+  it, 10% of its pixels are close in colour to the background. On 150 photos that caught 23 of 28 logos OCR could not
+  read, and left 82% of logos without a plate. Colour, not brightness, decides this: red and blue logos stayed readable
+  where a brightness rule would have put a plate behind 85% of them.
+- The built-in font covers Latin letters only: pass a .ttf file as `font` for other scripts. Hindi, Arabic and other
+  scripts whose letters join need Pillow's text shaping (raqm). Where Pillow cannot load it, `make_ad` and `watermark`
+  refuse such text instead of drawing the letters in the wrong order. On Windows, raqm needs `fribidi-0.dll`.
+
+## Check quality
+
+`ims.sharpness(image) -> float`
+Higher is sharper. There is no universal limit: compare photos of the same kind, and pick a limit from your own. A plain
+wall scores low even in perfect focus. Measured at 1024 pixels on the long side at most.
+
+```python
+ims.sharpness("photo.jpg")                 # 487.4
+```
+
+`ims.exposure(image) -> Exposure(brightness, dark, bright)`
+All three are from 0 to 1: the average brightness, the share of nearly black pixels, and the share of nearly white
+pixels. These are numbers, not a verdict: a night scene is dark on purpose.
+
+```python
+ims.exposure("photo.jpg")                  # Exposure(brightness=0.44, dark=0.0, bright=0.04)
+```
+
+`ims.find_duplicates(images, max_distance=6) -> list[list[int]]`
+Groups the positions of images that look the same, also after resizing, recompression and small colour changes.
+Mirrored, rotated and cropped copies are not matched. `max_distance` is how many of 64 fingerprint bits may differ.
+
+```python
+ims.find_duplicates(["a.jpg", "b.jpg", "c.jpg"])    # [[0, 1]]
+```

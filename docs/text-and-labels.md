@@ -1,0 +1,102 @@
+# Text and labels
+
+All examples use `import image_studio as ims`.
+See [what a function accepts](install.md#models-and-inputs). Back to the [README](../README.md).
+
+## Read text
+
+`ims.read_text(image, min_score=0.5, script="default") -> Text(boxes, texts, scores)`
+Finds the lines of text and reads each one. `texts` holds one string per line, in reading order: top to bottom, left to
+right. `boxes` is (n, 4, 2): the four corners of each line, clockwise from the top left, so slanted lines fit.
+`scores` (0 to 1) say how sure it is of each line; lines below `min_score` are left out.
+
+```python
+found = ims.read_text("receipt.jpg")
+print("\n".join(found.texts))             # one string per line of text
+for corners, text in zip(found.boxes, found.texts):
+    print(corners[0], text)                # top-left corner (x, y) and the line
+
+hindi = ims.read_text("notice.jpg", script="devanagari")
+```
+
+- `script="default"` reads Chinese, Japanese, and languages written in Latin or Greek letters. `script="devanagari"`
+  reads Hindi, Marathi, Nepali and Sanskrit, and English words among them. Other Indian scripts are not covered.
+- Printed text works best. On 100 receipts (CORD) 84% of the words it returned were right and it found 83% of the
+  words. On 500 street photos (ICDAR 2015) those were 49% and 61%.
+- On printed Indian documents ([Sarvam Indic OCR Bench](https://huggingface.co/datasets/sarvamai/indic-ocr-bench), 51
+  text blocks each) the share of wrong letters was 18% for Hindi, 11% Marathi, 9% Nepali and 18% Sanskrit. Old scans
+  and tables account for much of it. English blocks read with the default script: 0.3%. The default script gets
+  83% of Hindi letters wrong.
+- On a laptop CPU: about 0.3 s for a 1280x720 photo, 8 s and 2.3 GB for a 12 MP phone photo. Photos are shrunk to at
+  most 4000 pixels. When the text is large, shrink the photo yourself: at about 1900 pixels it takes under 1 s.
+- Text turned upside down is not read. Tables and page layout are not handled: you get lines, not cells or columns.
+
+## Label images for training
+
+`ims.annotate(folder, classes=None, quality="light", min_score=0.3) -> {name: Detections}`
+Runs `detect` on every image in the folder and its subfolders. Names are paths within the folder, with "/". Files it
+cannot open, such as HEIC, are skipped and logged.
+
+```python
+labels = ims.annotate("photos", classes=["person", "dog"])
+```
+
+`ims.to_review(labels, sure=0.5) -> list[str]`
+The images to check first: those with a box that scores below `sure`, or with nothing found.
+
+```python
+for name in ims.to_review(labels):
+    ims.draw(f"photos/{name}", labels[name]).show()
+```
+
+`ims.draw(image, detections)`
+Returns the image with boxes, labels, scores and ids (if any) drawn on it. A label has the same colour in every image.
+
+`ims.split(labels, folder, shares=(0.8, 0.1, 0.1), seed=0) -> {"train", "val", "test"}`
+Divides the labels at random, the same way every time. Copies of an image, even resized or recompressed, stay together.
+Cropped or mirrored copies, and different frames of one video, do not. Classes are not balanced. With fewer than about
+10 images, "val" or "test" can stay empty.
+
+```python
+parts = ims.split(labels, "photos", shares=(0.8, 0.1, 0.1))
+```
+
+`ims.write_coco(parts, folder, out)`
+Writes `out/<part>.json` for each part, in COCO format, with scores kept. Pass `{"all": labels}` for a single file to
+correct in CVAT or Label Studio. It stops with `FileExistsError` if a file exists, so corrected labels are never lost.
+
+```python
+ims.write_coco({"all": labels}, "photos", "review")        # review/all.json
+ims.write_coco(parts, "photos", "dataset-coco")            # train.json, val.json, test.json
+```
+
+`ims.read_coco(path) -> {name: Detections}`
+Reads the boxes of a COCO file. Score is 1 where the file has none. Boxes around a whole crowd (`iscrowd`) are left out.
+
+```python
+labels = ims.read_coco("review/corrected.json")
+```
+
+`ims.write_yolo(parts, folder, out)`
+Writes a YOLO dataset to `out`: `data.yaml`, `images/<part>` and `labels/<part>`. `out` must be new or empty.
+
+```python
+ims.write_yolo(parts, "photos", "dataset")
+```
+
+`ims.read_yolo(folder, classes=None) -> {name: Detections}`
+Reads a YOLO dataset. Names are paths within the folder, such as "images/train/1.jpg". `classes` lists the names in the
+order of their numbers, and is needed only without a data.yaml. Outlines become boxes. An image without a label file
+counts as an image without objects.
+
+```python
+labels = ims.read_yolo("dataset")
+```
+
+Labels are a plain dictionary, so boxes from anywhere fit in: `{"1.jpg": ims.detect_faces("photos/1.jpg")}`.
+
+**The labels are a first draft. Let a person correct them before you train.** On 150 COCO photos, `annotate` found 70%
+of the labelled objects, and 65% of its boxes were right. `to_review` flagged 104 of the 150 photos, and the other 46
+still held 9 wrong boxes and 11 missed objects. Classes are numbered in alphabetical order, the same in all parts, so a
+new class can change the numbers. The files were checked with the official COCO tools and with Datumaro, not in CVAT,
+Label Studio or a training run.
