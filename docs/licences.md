@@ -11,6 +11,7 @@ The code is Apache 2.0. The models keep their own licences.
 | BiRefNet lite 16-bit ([ONNX copy by onnx-community](https://huggingface.co/onnx-community/BiRefNet_lite-ONNX)) | `remove_background(half=True)` | MIT |
 | RF-DETR Nano, Large | `detect` | Apache 2.0 |
 | RF-DETR-Seg Nano ([ONNX copy](https://huggingface.co/PierreMarieCurie/rf-detr-onnx)) | `segment` | Apache 2.0 |
+| Grounding DINO tiny ([ONNX copy by onnx-community](https://huggingface.co/onnx-community/grounding-dino-tiny-ONNX)) | `find` | Apache 2.0 |
 | YuNet | `detect_faces` | MIT |
 | D-FINE nano for number plates ([by tinylens](https://huggingface.co/tinylens/license-plate-detector-small)) | `detect_plates` | Apache 2.0 |
 | Freepik NSFW detector ([ONNX copy by doppeltilde](https://huggingface.co/doppeltilde/nsfw_image_detector-ONNX)) | `moderate` | MIT |

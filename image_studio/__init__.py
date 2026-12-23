@@ -7,6 +7,7 @@ from .count import Crossings, count_crossings, in_zone, paths, time_in_zone
 from .detect import Detections, detect, detect_faces, detect_plates, segment
 from .edit import adjust, encode, save, watermark
 from .enhance import upscale
+from .find import find
 from .identify import match_face, same_person
 from .image import load
 from .inpaint import erase
@@ -22,8 +23,8 @@ from .video import read_video, write_video
 __all__ = [
     "Crossings", "Detections", "Exposure", "Moderation", "Scene", "Speed", "Text", "adjust", "annotate", "area", "blur",
     "calibrate", "check_folder", "classify", "count_crossings", "detect", "detect_faces", "detect_plates", "draw",
-    "encode", "erase", "exposure", "find_duplicates", "in_zone", "load", "make_ad", "match_face", "moderate", "paths",
-    "read_coco", "read_text", "read_video", "read_yolo", "reframe", "remove_background", "same_person", "save",
-    "scenes", "segment", "sharpness", "speed", "split", "time_in_zone", "to_review", "track", "upscale", "watermark",
-    "write_coco", "write_video", "write_yolo",
+    "encode", "erase", "exposure", "find", "find_duplicates", "in_zone", "load", "make_ad", "match_face", "moderate",
+    "paths", "read_coco", "read_text", "read_video", "read_yolo", "reframe", "remove_background", "same_person",
+    "save", "scenes", "segment", "sharpness", "speed", "split", "time_in_zone", "to_review", "track", "upscale",
+    "watermark", "write_coco", "write_video", "write_yolo",
 ]

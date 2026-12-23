@@ -31,6 +31,9 @@ _OPENCV_ZOO = (
 )
 
 _CLIP = "https://huggingface.co/Xenova/clip-vit-base-patch32/resolve/6b7c523703ae26e39be4b03774966f8571c7f523"
+_GROUNDING_DINO = (
+    "https://huggingface.co/onnx-community/grounding-dino-tiny-ONNX/resolve/ff690b0a8050566c290287545bd059350f3e9096"
+)
 _SIGLIP = (
     "https://huggingface.co/onnx-community/siglip2-base-patch16-224-ONNX/resolve/"
     "dedd1e35000301332db9d8d769b3c0f9d5af72ad"
@@ -69,6 +72,17 @@ MODELS = {
     "rf-detr-seg-nano": {
         "url": f"{_RF_DETR}/rf-detr-seg-nano.onnx",
         "sha256": "8d4ee9744d56cbdfe0de410bd248bbc95362c8709926c079e4ff44645f78df6e",
+        "licence": "Apache-2.0",
+    },
+    # Grounding DINO tiny, 8-bit.
+    "grounding-dino": {
+        "url": f"{_GROUNDING_DINO}/onnx/model_int8.onnx",
+        "sha256": "3bff430de583461ab3c1e8b99b19508f4fb238bf0fea0cde2c45f840a0082a26",
+        "licence": "Apache-2.0",
+    },
+    "grounding-dino-words": {
+        "url": f"{_GROUNDING_DINO}/vocab.txt",
+        "sha256": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3",
         "licence": "Apache-2.0",
     },
     # The 8-bit copy is half the size, but was up to 0.3 less sure about nude pictures.

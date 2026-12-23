@@ -66,6 +66,26 @@ smaller than 32 x 32 pixels.
 - Things carried or worn, such as ski poles or bags, are often not part of the outline of the person.
 - Every mask is as large as the photo: 20 objects on a 12-megapixel photo take about 240 MB.
 
+`ims.find(image, names, min_score=0.5) -> Detections`
+Finds anything you can name in English, also outside the 80 classes, with Grounding DINO tiny (204 MB). `names` is a
+name or a list of names, and the labels are the names you gave.
+
+```python
+found = ims.find("street.jpg", ["helmet", "number plate"])
+ims.blur("street.jpg", found.boxes).save("safe.jpg")
+```
+
+| Test at `min_score` 0.5 | Boxes right | Found |
+|---|---|---|
+| 20 COCO photos, objects over 32 x 32 pixels | 95% | 58% |
+| 32 photos with number plates, asked for "number plate" | 91% | 75% |
+
+- **It goes by the main word.** "Blue car" marked a black scooter, "green jacket" a red one, and "car logo" the whole
+  car. A name that is not in the photo can mark something else. Check the results.
+- Each name takes its own run: about 2.5 s on a laptop CPU, up to 7 s when it is busy. It always runs on the CPU.
+- For the 80 classes `detect` is much faster, and `quality="heavy"` finds more.
+- Lower `min_score` finds more and is wrong more often: at 0.3, 60% of the boxes were right.
+
 `ims.detect_faces(image, min_score=0.6) -> Detections`
 Finds faces from about 10 pixels wide with YuNet. It says where a face is, never whose it is. Labels are all "face".
 
