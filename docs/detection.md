@@ -9,14 +9,38 @@ See [what a function accepts](install.md#models-and-inputs). Back to the [README
 Finds the 80 COCO classes, such as person, car, dog or laptop. `classes` is a name or a list of names to keep. `quality`
 is "light" (RF-DETR Nano) or "heavy" (RF-DETR Large). Lower `min_score` finds more objects and more mistakes.
 
-`Detections` has `boxes` (n x 4 array: left, top, right, bottom in pixels of the upright image), `scores`, `labels`, and
-`ids` (None unless the frames went through `track`). Item i of each field describes object i, best score first.
+`Detections` has `boxes` (n x 4 array: left, top, right, bottom in pixels of the upright image), `scores`, `labels`,
+`ids` (None unless the frames went through `track`) and `masks` (None unless made by `segment`). Item i of each field
+describes object i, best score first.
 
 ```python
 found = ims.detect("street.jpg", classes="person", min_score=0.4)
 for label, score, box in zip(found.labels, found.scores, found.boxes):
     print(label, score, box)
 ```
+
+`ims.segment(image, classes=None, min_score=0.5) -> Detections`
+Finds the same 80 classes with RF-DETR-Seg Nano (123 MB) and also gives the outline of each object. `masks` is an array
+of True and False, n x height x width, in pixels of the upright image.
+
+```python
+photo = ims.load("street.jpg")
+people = ims.segment(photo, "person")
+ims.blur(photo, people.boxes, masks=people.masks).save("hidden.jpg")       # hides the people, not what is around them
+grow = max(4, max(photo.size) // 150)                                      # rough outlines need a wider margin
+ims.erase(photo, people.masks.any(axis=0), grow=grow).save("empty.jpg")
+```
+
+On 70 COCO photos with 470 objects it found as many as `detect` (56% each) and 90% of its boxes were right (`detect`
+light: 86%). For the objects it found, the outlines overlap the true ones by 81% on average, and by 66% for objects
+smaller than 32 x 32 pixels.
+
+- **The outlines are rough:** the model draws them on 78 x 78 cells, so one cell is about 50 pixels wide on a 4000 pixel
+  photo. On average 12% of a found object lies outside its outline. Growing it by half a cell, as above, leaves out 3%,
+  but also takes in background worth 45% of the object.
+- If privacy matters, hide the boxes and not the masks.
+- Things carried or worn, such as ski poles or bags, are often not part of the outline of the person.
+- Every mask is as large as the photo: 20 objects on a 12-megapixel photo take about 240 MB.
 
 `ims.detect_faces(image, min_score=0.6) -> Detections`
 Finds faces from about 10 pixels wide with YuNet. It says where a face is, never whose it is. Labels are all "face".
@@ -61,10 +85,11 @@ for left, top, right, bottom in ims.detect(photo, classes="motorcycle", min_scor
 ims.blur(photo, np.concatenate(boxes)).save("safe.jpg")
 ```
 
-`ims.blur(image, boxes, style="blur", margin=0.1)`
+`ims.blur(image, boxes, style="blur", margin=0.1, masks=None)`
 Hides the boxes. `style` is "blur", "pixelate" or "solid" (black). `margin` grows each box by that share of its size on
 every side. Only a few average colours of each box are kept and the result has no metadata, so the original cannot be
-sharpened back. "solid" hides the most.
+sharpened back. "solid" hides the most. With `masks`, one per box as `segment` gives them, only the object is hidden,
+grown by `margin` of the shorter side of its box.
 
 ```python
 ims.blur("street.jpg", faces.boxes, style="pixelate").save("safe.jpg")

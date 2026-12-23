@@ -44,6 +44,36 @@ def test_detect_filters(objects):
     assert (nothing.boxes.shape, nothing.scores.shape, nothing.labels) == ((0, 4), (0,), [])
 
 
+@pytest.fixture
+def outlined(monkeypatch):
+    """A dog on the right half at 0.73, a person on the left half at 0.95, a cat nobody is sure of."""
+    logits, masks = np.full((3, 91), -20.0), np.full((3, 4, 4), -9.0, np.float32)
+    logits[0, 18], logits[1, 1], logits[2, 17] = 1, 3, -5
+    masks[0, :, 2:] = masks[1, :, :2] = 9
+    boxes = np.array([[0.75, 0.5, 0.5, 1], [0.25, 0.5, 0.5, 1], [0.5, 0.5, 1, 1]])
+    fake_model(monkeypatch, lambda pixels: [boxes[None], logits[None], masks[None]])
+
+
+def test_segment_gives_each_object_its_own_outline(outlined):
+    found = ims.segment(Image.new("RGB", (60, 40)))
+    assert found.labels == ["person", "dog"] and found.masks.shape == (2, 40, 60) and found.masks.dtype == bool
+    left = np.zeros((40, 60), bool)
+    left[:, :30] = True
+    assert (found.masks[0] == left).all() and (found.masks[1] == ~left).all()
+    assert (ims.segment(Image.new("RGB", (60, 40)), "dog").masks[0] == ~left).all()
+
+
+def test_segment_without_objects_and_with_a_sideways_photo(outlined):
+    assert ims.segment(Image.new("RGB", (60, 40)), "car").masks.shape == (0, 40, 60)
+    phone = Image.new("RGB", (60, 40))
+    phone.getexif()[274] = 6  # stored sideways, as phones do
+    assert ims.segment(phone).masks.shape == (2, 60, 40)
+
+
+def test_detect_has_no_masks(objects):
+    assert ims.detect(Image.new("RGB", (60, 40))).masks is None
+
+
 @pytest.mark.parametrize("arguments", [{"classes": "dgo"}, {"classes": ["dog", ""]}, {"quality": "huge"}])
 def test_detect_rejects_unknown_names(arguments):
     with pytest.raises(ValueError):

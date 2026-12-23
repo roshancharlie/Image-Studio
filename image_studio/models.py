@@ -65,6 +65,12 @@ MODELS = {
         "sha256": "a6ed7ddbec25bf448f72fe545b32c3c133ad6972fc4c106156b58522ffa83a9a",
         "licence": "Apache-2.0",
     },
+    # Its larger versions gave hardly better outlines (IoU 0.82 instead of 0.81 on COCO) and take 2 to 3 times as long.
+    "rf-detr-seg-nano": {
+        "url": f"{_RF_DETR}/rf-detr-seg-nano.onnx",
+        "sha256": "8d4ee9744d56cbdfe0de410bd248bbc95362c8709926c079e4ff44645f78df6e",
+        "licence": "Apache-2.0",
+    },
     # The 8-bit copy is half the size, but was up to 0.3 less sure about nude pictures.
     "nsfw": {
         "url": (

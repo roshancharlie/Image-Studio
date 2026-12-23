@@ -45,6 +45,23 @@ def test_transparency_is_kept():
     assert ims.blur(clear, [[10, 10, 30, 30]]).getchannel("A").getextrema() == (0, 0)
 
 
+@pytest.mark.parametrize("style", ["blur", "pixelate", "solid"])
+def test_a_mask_hides_the_object_and_not_the_rest_of_its_box(style):
+    mask = np.zeros((1, 100, 200), bool)
+    mask[0, 30:50, 60:80] = True
+    result = np.asarray(ims.blur(NOISE, [BOX], style, margin=0, masks=mask))
+    assert (result[~mask[0]] == NOISE[~mask[0]]).all() and (result[mask[0]] != NOISE[mask[0]]).any(axis=1).mean() > 0.9
+    grown = np.asarray(ims.blur(np.full((100, 200, 3), 255, np.uint8), [BOX], "solid", margin=0.1, masks=mask))
+    rows, columns = np.nonzero((grown == 0).all(axis=2))
+    assert (rows.min(), rows.max(), columns.min(), columns.max()) == (26, 53, 56, 83)  # 4 pixels on each side
+
+
+def test_masks_must_fit_the_boxes_and_the_image():
+    for shape in ((2, 100, 200), (1, 200, 100), (100, 200)):
+        with pytest.raises(ValueError, match="masks"):
+            ims.blur(NOISE, [BOX], masks=np.zeros(shape, bool))
+
+
 def test_unknown_style():
     with pytest.raises(ValueError, match="style"):
         ims.blur(NOISE, [BOX], "gaussian")

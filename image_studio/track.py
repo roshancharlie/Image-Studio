@@ -71,7 +71,8 @@ def track(frames: Iterable[Detections], min_score: float = 0.5, max_gap: int = 3
         tracks = [item for item in tracks if item.missed <= max_gap]
 
         keep = np.flatnonzero(ids)
-        yield Detections(corners[keep], found.scores[keep], [found.labels[i] for i in keep], ids[keep])
+        yield Detections(corners[keep], found.scores[keep], [found.labels[i] for i in keep], ids[keep],
+                         None if found.masks is None else found.masks[keep])
 
 
 def _match(

@@ -1,4 +1,4 @@
-"""Find objects with RF-DETR, faces with YuNet and number plates with D-FINE."""
+"""Find objects and their outlines with RF-DETR, faces with YuNet and number plates with D-FINE."""
 from collections.abc import Sequence
 from dataclasses import dataclass
 
@@ -28,6 +28,7 @@ class Detections:
     scores: np.ndarray  # (n,): 0 to 1
     labels: list[str]
     ids: np.ndarray | None = None  # (n,): the same number for the same object in every frame, set by `track`
+    masks: np.ndarray | None = None  # (n, height, width): True where the object is, set by `segment`
 
 
 def detect(
@@ -36,17 +37,34 @@ def detect(
     """Find everyday objects: the 80 COCO classes, such as person, car, dog or laptop. `classes` keeps only those."""
     if quality not in _MODELS:
         raise ValueError(f"quality must be one of {list(_MODELS)}, not {quality!r}")
+    return _objects(image, _MODELS[quality], classes, min_score)
+
+
+def segment(image: ImageInput, classes: str | Sequence[str] | None = None, min_score: float = 0.5) -> Detections:
+    """Find the same objects as `detect`, with the outline of each in `masks`.
+
+    The outlines are rough: the model draws them on 78 x 78 cells, whatever the size of the photo.
+    """
+    return _objects(image, "rf-detr-seg-nano", classes, min_score)
+
+
+def _objects(image: ImageInput, model: str, classes: str | Sequence[str] | None, min_score: float) -> Detections:
     known = set(filter(None, _CLASSES))
     wanted = {classes} if isinstance(classes, str) else known if classes is None else set(classes)
     if unknown := wanted - known:
         raise ValueError(f"unknown classes {sorted(unknown)}. Known: {', '.join(sorted(known))}")
 
     photo = flatten(to_rgb(load(image)))
-    boxes, logits = (output[0] for output in run(session(_MODELS[quality]), photo))
+    boxes, logits, *outlines = (output[0] for output in run(session(model), photo))
     scores = sigmoid(logits.max(axis=1))
     labels = [_CLASSES[number] if number < len(_CLASSES) else "" for number in logits.argmax(axis=1)]
     keep = [i for i in np.argsort(-scores) if scores[i] >= min_score and labels[i] in wanted]
-    return Detections(_corners(boxes[keep], photo), scores[keep], [labels[i] for i in keep])
+    found = Detections(_corners(boxes[keep], photo), scores[keep], [labels[i] for i in keep])
+    if outlines:
+        found.masks = np.zeros((len(keep), photo.height, photo.width), bool)
+        for mask, i in zip(found.masks, keep):  # one at a time: enlarged decimals need far more memory than a mask
+            mask[:] = np.asarray(Image.fromarray(outlines[0][i]).resize(photo.size, Image.Resampling.BILINEAR)) > 0
+    return found
 
 
 def detect_faces(image: ImageInput, min_score: float = 0.6) -> Detections:

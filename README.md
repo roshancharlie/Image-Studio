@@ -60,7 +60,8 @@ SHA-256, and work offline after that. Only `match_face` needs a free
 | Lay out ads | `make_ad` | [Make ads](docs/images.md#make-ads) |
 | Check quality, find copies | `sharpness`, `exposure`, `find_duplicates` | [Check quality](docs/images.md#check-quality) |
 | Detect objects, faces, plates | `detect`, `detect_faces`, `detect_plates` | [Detect](docs/detection.md#detect-objects-and-faces) |
-| Hide faces or plates | `blur` | [Detect](docs/detection.md#detect-objects-and-faces) |
+| Outline objects | `segment` | [Detect](docs/detection.md#detect-objects-and-faces) |
+| Hide faces, plates or objects | `blur` | [Detect](docs/detection.md#detect-objects-and-faces) |
 | Match faces (research only) | `match_face` | [Match faces and people](docs/detection.md#match-faces-and-people) |
 | Match whole people | `same_person` | [Match faces and people](docs/detection.md#match-faces-and-people) |
 | Moderate sexual content | `moderate` | [Moderate](docs/detection.md#moderate-sexual-content) |

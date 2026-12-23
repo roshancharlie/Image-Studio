@@ -36,7 +36,7 @@ def test_only_the_grown_hole_changes(green_models):
     mask.paste(1, (40, 30, 50, 40))  # any non-zero value counts
     out = np.asarray(ims.erase(photo, mask))
     green = (out == [0, 255, 0]).all(2)
-    grow = inpaint._GROW
+    grow = 4
     assert green[30 - grow:40 + grow, 40 - grow:50 + grow].all()
     assert green.sum() == (10 + 2 * grow) ** 2
     assert (out[~green] == [255, 0, 0]).all()
@@ -77,3 +77,13 @@ def test_empty_mask_returns_the_photo_and_bad_input_is_refused(green_models):
         ims.erase(photo, Image.new("L", (40, 40)))
     with pytest.raises(ValueError, match="quality"):
         ims.erase(photo, Image.new("L", (50, 40)), quality="best")
+
+
+def test_grow_and_the_combined_masks_of_segment(green_models):
+    photo, masks = Image.new("RGB", (100, 80), "red"), np.zeros((2, 80, 100), bool)
+    masks[0, 30:40, 20:30] = masks[1, 30:40, 60:70] = True
+    green = lambda **how: (np.asarray(ims.erase(photo, masks.any(axis=0), **how)) == [0, 255, 0]).all(2).sum()
+    assert green(grow=0) == 200 and green(grow=10) == 1800 and green() == green(grow=4) == 648
+    assert ims.erase(photo, masks[:0].any(axis=0)).tobytes() == photo.tobytes()  # nothing found, nothing erased
+    with pytest.raises(ValueError, match="grow"):
+        ims.erase(photo, masks[0], grow=-1)

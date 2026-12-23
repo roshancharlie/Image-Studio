@@ -68,9 +68,10 @@ ims.remove_background("photo.jpg", quality="heavy", half=True)  # on a GPU: same
 
 ## Erase objects
 
-`ims.erase(image, mask, quality="light") -> Image`
+`ims.erase(image, mask, quality="light", grow=4) -> Image`
 Removes what `mask` covers and fills the gap from its surroundings. `mask` is an image of the same size; every pixel
-that is not black is removed. The mask is widened by 4 pixels, because masks hug the object and its edge would show.
+that is not black is removed. The mask is widened by `grow` pixels, because whatever is left of an object bleeds into
+the fill. [`segment`](detection.md#detect-objects-and-faces) makes a mask from the outline of an object.
 Each separate area is filled in its own crop, and pixels outside the mask do not change. `quality` is "light" (MI-GAN,
 28 MB) or "heavy" (LaMa, 208 MB). Heavy leaves fewer marks. On a laptop CPU, removing a person from a 1920x1080 photo
 takes about 0.6 s light and 2.3 s heavy.

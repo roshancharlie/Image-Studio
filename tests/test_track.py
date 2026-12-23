@@ -59,3 +59,12 @@ def test_frames_are_read_one_at_a_time_and_nothing_found_is_fine():
     found = next(track(endless()))
 
     assert found.ids.tolist() == [] and found.boxes.shape == (0, 4)
+
+
+def test_masks_stay_with_their_objects():
+    boxes = np.array([[0, 0, 10, 10], [50, 50, 60, 60]], float)
+    masks = np.zeros((2, 80, 80), bool)
+    masks[1] = True
+    found = Detections(boxes, np.array([0.2, 0.9]), ["dog", "dog"], masks=masks)  # the first is too weak to follow
+    tracked, = track([found])
+    assert tracked.masks.shape == (1, 80, 80) and tracked.masks.all()
