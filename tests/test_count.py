@@ -118,6 +118,19 @@ def test_heatmap_is_hottest_where_an_object_stood():
     assert (np.asarray(heatmap(grey, [frame()])) == 128).all()
 
 
+@pytest.mark.parametrize("wait, frames, seconds", [
+    (1, [1, 2, 4, 5, 9], 2),
+    (2, [1, 2, 3, 4, 5], 4),  # out at 3 and in at 9 did not last
+    (3, [], None),  # it was never inside three times in a row
+])
+def test_zone_waits_until_a_change_lasts(wait, frames, seconds):
+    out, inside = (50, 105), (50, 95)
+    tracks = walk(out, inside, inside, out, inside, inside, None, out, out, inside)  # missed at 6
+
+    assert [i for i, ids in enumerate(in_zone(iter(tracks), SQUARE, wait)) if 7 in ids] == frames
+    assert time_in_zone(iter(tracks), SQUARE, range(10), wait).get(7) == seconds
+
+
 def test_nothing_found():
     for tracks in ([], [frame(), frame()]):
         assert paths(tracks) == {} == time_in_zone(tracks, SQUARE, range(len(tracks)))
@@ -138,6 +151,9 @@ def test_mistakes_are_explained():
     for zone in ([], [(0, 0), (1, 1)], [(0, 0), (1, 1), (2, 2)], "abc"):
         with pytest.raises(ValueError, match="zone"):
             in_zone([], zone)
+    for call in (lambda: in_zone([], SQUARE, 0), lambda: time_in_zone([], SQUARE, [], 0)):
+        with pytest.raises(ValueError, match="wait"):
+            call()
     for times in ([], [0], [1, 0], 30):
         with pytest.raises(ValueError, match="times"):
             time_in_zone(walk((1, 1), (2, 2)), SQUARE, times)

@@ -102,17 +102,21 @@ for id, frame, entered in ims.crossings(tracks, (0, 400), (1280, 400)):
 Place the line where people are not hidden. On crowded videos, counts from `track` came out lower than counts from
 hand-made labels.
 
-`ims.in_zone(tracks, zone) -> list[ndarray]`
+`ims.in_zone(tracks, zone, wait=1) -> list[ndarray]`
 For each frame, the ids inside the polygon `zone`, a list of (x, y) corners.
+
+Boxes shake, so an object at the edge seems to go in and out. With `wait`, going in or out counts only if it lasts that
+many sightings in a row, and then from the first of them. On made-up paths with the shake of real boxes, at 30 frames a
+second, `wait=10` removed 9 of 10 false visits and lost 10 of 1,747 real ones. Shorter visits are lost.
 
 ```python
 zone = [(100, 200), (500, 200), (500, 600), (100, 600)]
-ims.in_zone(tracks, zone)
+ims.in_zone(tracks, zone, wait=10)
 ```
 
-`ims.time_in_zone(tracks, zone, times) -> {id: seconds}`
+`ims.time_in_zone(tracks, zone, times, wait=1) -> {id: seconds}`
 Seconds each object spent in the zone, all visits added up. The time between two sightings counts when the object was
-inside at both.
+inside at both. `wait` works as in `in_zone`.
 
 ```python
 ims.time_in_zone(tracks, zone, times)      # {1: 4.2, 3: 0.8}

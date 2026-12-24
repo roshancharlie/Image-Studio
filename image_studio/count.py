@@ -90,25 +90,31 @@ def count_crossings(
     return Crossings(*counts.get(None, (0, 0)))
 
 
-def in_zone(tracks: Iterable[Detections], zone: Sequence[Sequence[float]]) -> list[np.ndarray]:
-    """Return the ids inside the polygon `zone`, a list of (x, y) corners, for each frame."""
-    zone = polygon(zone)
-    return [ids[_inside(ground_points(boxes), zone)] for ids, boxes in map(_checked, tracks)]
+def in_zone(tracks: Iterable[Detections], zone: Sequence[Sequence[float]], wait: int = 1) -> list[np.ndarray]:
+    """Return the ids inside the polygon `zone`, a list of (x, y) corners, for each frame.
+
+    Boxes shake, so an object at the edge seems to go in and out. With `wait`, going in or out counts only if it lasts
+    that many sightings in a row, and then from the first of them.
+    """
+    tracks = list(tracks)
+    sides = {number: iter(inside) for number, (_, inside) in _sides(tracks, zone, wait).items()}
+    ids = [np.asarray(found.ids) for found in tracks]
+    return [seen[np.array([next(sides[number]) for number in seen.tolist()], bool)] for seen in ids]
 
 
 def time_in_zone(
-    tracks: Iterable[Detections], zone: Sequence[Sequence[float]], times: Sequence[float]
+    tracks: Iterable[Detections], zone: Sequence[Sequence[float]], times: Sequence[float], wait: int = 1
 ) -> dict[int, float]:
     """Return {id: seconds} for every object that was inside the polygon `zone`, all its visits added up.
 
     `times` is the moment of each frame in seconds, as `read_video` gives it. The time between two sightings counts when
-    the object was inside at both, so one that was inside in a single frame gets 0.
+    the object was inside at both, so one that was inside in a single frame gets 0. `wait` is explained in `in_zone`.
     """
-    tracks, zone = list(tracks), polygon(zone)
+    tracks = list(tracks)
+    sides = _sides(tracks, zone, wait)
     times = frame_times(times, len(tracks))
     seconds = {}
-    for number, (frames, points) in paths(tracks).items():
-        inside = _inside(points, zone)
+    for number, (frames, inside) in sides.items():
         if inside.any():
             seconds[number] = float(np.diff(times[frames])[inside[:-1] & inside[1:]].sum())
     return seconds
@@ -135,6 +141,24 @@ def heatmap(image: ImageInput, tracks: Iterable[Detections]) -> Image.Image:
     colour = np.stack([np.interp(heat, (0, 1 / 3, 2 / 3, 1), stops) for stops in ramp], axis=2)
     strength = 0.7 * np.sqrt(heat)[..., None]  # the root keeps short visits visible
     return Image.fromarray((np.asarray(result) * (1 - strength) + colour * strength).round().astype(np.uint8))
+
+
+def _sides(
+    tracks: list[Detections], zone: Sequence[Sequence[float]], wait: int
+) -> dict[int, tuple[np.ndarray, np.ndarray]]:
+    """Return {id: (frames, whether it was inside in each)}, without changes of side shorter than `wait` sightings."""
+    zone = polygon(zone)
+    if wait < 1:
+        raise ValueError(f"wait must be at least 1, not {wait!r}")
+    sides = {}
+    for number, (frames, points) in paths(tracks).items():
+        inside = _inside(points, zone)
+        changes = np.flatnonzero(inside[1:] != inside[:-1]) + 1
+        for start, end in zip(changes, [*changes[1:], len(inside)]):
+            if end - start < wait:
+                inside[start:end] = inside[start - 1]
+        sides[number] = frames, inside
+    return sides
 
 
 def _checked(found: Detections) -> tuple[np.ndarray, np.ndarray]:
