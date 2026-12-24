@@ -28,7 +28,8 @@ def colour_models(monkeypatch):
     def faces(photo, min_score):
         eyes = 40 if photo.width >= 100 else 10
         five = identify._TEMPLATE * eyes / 35.2 + 5
-        return np.array([[0, 0, photo.width, photo.height]], float), np.array([0.9]), five[None]
+        found = int(min_score <= 0.9)  # the face is found with a score of 0.9
+        return np.array([[0, 0, photo.width, photo.height]], float)[:found], np.array([0.9])[:found], five[None][:found]
 
     def adaface(_, feed):
         assert feed["input"].shape == (2, 3, 112, 112)  # the face and its mirror image
@@ -51,6 +52,12 @@ def test_faces_are_named_unknown_or_unsure(colour_models):
     assert named("green").labels == ["unknown"]
     assert named("gray").labels == ["unsure"]  # mid grey: a vector near zero, so no quality
     assert named("red", size=60).labels == ["unsure"]  # 10 px between the eyes
+
+
+def test_the_face_score_limits_the_photo_but_not_the_gallery(colour_models):
+    red = Image.new("RGB", (120, 120), "red")
+    assert ims.match_face(red, {"ann": red}, min_score=0.9).labels == ["ann"]
+    assert ims.match_face(red, {"ann": red}, min_score=0.95).labels == []
 
 
 def test_a_bad_gallery_is_refused(colour_models, monkeypatch):

@@ -105,6 +105,13 @@ def test_segment_gives_each_object_its_own_outline(outlined):
     assert (ims.segment(Image.new("RGB", (60, 40)), "dog").masks[0] == ~left).all()
 
 
+def test_segment_keeps_what_reaches_the_score(outlined):
+    image = Image.new("RGB", (60, 40))
+    assert ims.segment(image, min_score=0.9).labels == ["person"]
+    everything = ims.segment(image, min_score=0.001)
+    assert everything.labels == ["person", "dog", "cat"] and len(everything.masks) == 3
+
+
 def test_segment_without_objects_and_with_a_sideways_photo(outlined):
     assert ims.segment(Image.new("RGB", (60, 40)), "car").masks.shape == (0, 40, 60)
     phone = Image.new("RGB", (60, 40))

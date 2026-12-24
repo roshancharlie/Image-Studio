@@ -126,6 +126,16 @@ def test_adjust():
     assert r == g == b
 
 
+def test_adjust_contrast_and_sharpness():
+    image = Image.new("L", (16, 16), 80)
+    image.paste(160, (8, 0, 16, 16))
+    step = lambda **change: int(np.ptp(np.asarray(ims.adjust(image, **change), int)[8, 6:10]))
+    assert step(contrast=0) == 0 and step(contrast=0.5) < 80 < step(contrast=1.5)
+    # The step itself, between the two middle pixels: softer without sharpness, harder with more.
+    edge = lambda amount: int(np.diff(np.asarray(ims.adjust(image, sharpness=amount), int)[8, 7:9], axis=0).max())
+    assert edge(0) < edge(1) == 80 < edge(2)
+
+
 @pytest.mark.parametrize("position, corner", [
     ("top-left", (0, 0)), ("top-right", (1, 0)), ("bottom-left", (0, 1)), ("bottom-right", (1, 1)),
 ])

@@ -176,6 +176,17 @@ def test_a_video_can_be_written_over_itself(clip):
     assert len(list(read_video(path))) == 3 and len(list(path.parent.iterdir())) == 1
 
 
+def test_a_lower_quality_number_makes_a_larger_video(tmp_path):
+    pytest.importorskip("av")
+    noise = np.random.default_rng(0).integers(0, 256, (5, 64, 64, 3), np.uint8)
+    size = {}
+    for quality in (18, 20, 40):
+        write_video(tmp_path / f"{quality}.mp4", [(i / 30, Image.fromarray(n)) for i, n in enumerate(noise)],
+                    quality=quality)
+        size[quality] = (tmp_path / f"{quality}.mp4").stat().st_size
+    assert size[18] > size[20] > 2 * size[40]
+
+
 def test_a_failed_write_leaves_the_old_file(tmp_path):
     pytest.importorskip("av")
     path = tmp_path / "old.mp4"

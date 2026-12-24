@@ -104,6 +104,21 @@ def test_scenes_split_at_a_cut_and_classify_each_part(colour_model):
     assert len(colour_model) == 2  # one frame per second of each scene
 
 
+def test_scenes_look_more_often_when_asked(colour_model):
+    frames = [(i / 30, Image.new("RGB", (64, 48), "red" if i < 30 else "blue")) for i in range(60)]
+    assert len(ims.scenes(frames, ["red", "blue"], every=0.5)) == 2 and len(colour_model) == 4
+
+
+def test_scenes_use_the_heavy_model_when_asked(monkeypatch):
+    asked = []
+    net = SimpleNamespace(get_inputs=lambda: [SimpleNamespace(name="pixels")],
+                          run=lambda names, inputs: [None, np.array([[0.0, 1.0]])])
+    monkeypatch.setattr(classify, "session", lambda name: asked.append(name) or net)
+    monkeypatch.setattr(classify, "_text_features", lambda texts, quality: asked.append(quality) or np.eye(2))
+    scene, = ims.scenes([(0, Image.new("RGB", (64, 48)))], ["red", "blue"], quality="heavy")
+    assert next(iter(scene.scores)) == "blue" and asked == ["heavy", "siglip-image"]
+
+
 def test_scenes_count_a_new_frame_size_as_a_cut(colour_model):
     frames = [(i / 30, Image.new("RGB", (64, 48) if i < 30 else (96, 48), "red")) for i in range(60)]
     assert len(ims.scenes(frames, ["red", "blue"])) == 2
