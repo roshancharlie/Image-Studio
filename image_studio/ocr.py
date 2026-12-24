@@ -1,11 +1,12 @@
-"""Read text with PP-OCRv6 small: find the lines, straighten each one, then read it."""
+"""Read text with PP-OCRv6: find the lines, straighten each one, then read it."""
+
 import math
 from dataclasses import dataclass
-from functools import lru_cache
+from functools import cache
 from importlib.resources import files
 
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageStat
 
 from .image import ImageInput, flatten, load, regions, to_rgb
 from .models import IMAGENET, session
@@ -17,34 +18,56 @@ _GROW = 1.5  # the model marks the middle of a line; this widens the box back to
 _LONGEST = 4000  # larger photos are shrunk to this before looking for lines
 _SHORTEST = 736  # smaller images are enlarged towards this, at most twice, so that small letters are found
 _HEIGHT = 48  # the recognizer reads lines of this height
+_BATCH = 6  # lines read at once
 # Recognizer and its character list (from PaddleOCR, Apache 2.0) for each script.
 _SCRIPTS = {
     "default": ("ppocr-rec", "ocr_characters.txt"),
     "devanagari": ("ppocr-rec-devanagari", "ocr_characters_devanagari.txt"),
 }
+# quality="heavy": PP-OCRv6 medium instead of small, finder and recognizer. Same settings and default characters.
+_HEAVY = ("ppocr-det-medium", "ppocr-rec-medium")
 
 
 @dataclass
 class Text:
-    """Item i of each field describes line i, in reading order: top to bottom, left to right."""
+    """Item i of each field describes line i, in reading order: top to bottom, left to right, or by column."""
+
     boxes: np.ndarray  # (n, 4, 2): corners (x, y) clockwise from the top left, in pixels of the upright image
     texts: list[str]
     scores: np.ndarray  # (n,): 0 to 1, how sure the recognizer is of the line
 
 
-def read_text(image: ImageInput, min_score: float = 0.5, script: str = "default") -> Text:
+def read_text(
+    image: ImageInput, min_score: float = 0.5, script: str = "default", columns: bool = False, quality: str = "light"
+) -> Text:
     """Read printed text. "default" reads Chinese, Japanese, and languages in Latin or Greek letters.
-    "devanagari" reads Hindi, Marathi, Nepali and Sanskrit, and English words among them."""
+    "devanagari" reads Hindi, Marathi, Nepali and Sanskrit, and English words among them.
+
+    `columns=True` reads columns of running text one after the other. Not for tables: some look the same.
+    `quality="heavy"` uses larger models that make fewer errors and take longer, for `script="default"` only."""
     if script not in _SCRIPTS:
         raise ValueError(f"script must be one of {list(_SCRIPTS)}, not {script!r}")
-    photo = flatten(to_rgb(load(image)))
-    boxes = _find_lines(photo)
-    texts, scores = _recognize([_crop(photo, box) for box in boxes], *_SCRIPTS[script])
+    if quality not in ("light", "heavy"):
+        raise ValueError(f"quality must be 'light' or 'heavy', not {quality!r}")
+    if quality == "heavy" and script != "default":
+        raise ValueError('quality="heavy" needs script="default"')
+    recognizer, characters = _SCRIPTS[script]
+    detector = "ppocr-det"
+    if quality == "heavy":
+        detector, recognizer = _HEAVY
+    photo = to_rgb(load(image))
+    # Light writing on a see-through picture would vanish on white.
+    light = photo.mode == "RGBA" and ImageStat.Stat(photo.convert("L"), photo.getchannel("A")).mean[0] > 128
+    photo = flatten(photo, "black" if light else "white")
+    boxes = _find_lines(photo, detector)
+    if columns and len(boxes):
+        boxes = boxes[_column_order(boxes)]
+    texts, scores = _recognize([_crop(photo, box) for box in boxes], recognizer, characters)
     keep = [i for i in range(len(boxes)) if scores[i] >= min_score and texts[i].strip()]
     return Text(boxes[keep].reshape(-1, 4, 2), [texts[i] for i in keep], scores[keep])
 
 
-def _find_lines(photo: Image.Image) -> np.ndarray:
+def _find_lines(photo: Image.Image, detector: str = "ppocr-det") -> np.ndarray:
     width, height = photo.size
     # More than double makes a single big line too blurry to find: on English blocks 0.3% wrong letters instead of 1.3%.
     scale = min(max(1, min(2, _SHORTEST / min(width, height))), _LONGEST / max(width, height))
@@ -53,7 +76,7 @@ def _find_lines(photo: Image.Image) -> np.ndarray:
     pixels = np.asarray(photo.resize(size, Image.Resampling.BILINEAR), np.float32) / 255
     mean, spread = np.array(IMAGENET, np.float32)
     pixels = (pixels[..., ::-1] - mean) / spread  # trained on BGR, with ImageNet's values in RGB order
-    net = session("ppocr-det")
+    net = session(detector)
     chance = net.run(None, {net.get_inputs()[0].name: pixels.transpose(2, 0, 1)[None].copy()})[0][0, 0]
 
     boxes = []
@@ -104,9 +127,14 @@ def _hull(points: np.ndarray) -> np.ndarray:
     def half(sequence):
         chain = []
         for x, y in sequence:
-            while len(chain) >= 2 and (
-                (chain[-1][0] - chain[-2][0]) * (y - chain[-2][1]) - (chain[-1][1] - chain[-2][1]) * (x - chain[-2][0])
-            ) <= 0:
+            while (
+                len(chain) >= 2
+                and (
+                    (chain[-1][0] - chain[-2][0]) * (y - chain[-2][1])
+                    - (chain[-1][1] - chain[-2][1]) * (x - chain[-2][0])
+                )
+                <= 0
+            ):
                 chain.pop()
             chain.append((x, y))
         return chain[:-1]
@@ -127,7 +155,7 @@ def _mean_inside(chance: np.ndarray, box: np.ndarray) -> float:
     high = np.ceil(box.max(axis=0)).astype(int).clip(None, np.array(chance.shape[::-1]) - 1)
     mask = Image.new("1", tuple(high - low + 1))
     ImageDraw.Draw(mask).polygon([tuple(p) for p in box - low], fill=1)
-    return float(chance[low[1]:high[1] + 1, low[0]:high[0] + 1][np.asarray(mask)].mean())
+    return float(chance[low[1] : high[1] + 1, low[0] : high[0] + 1][np.asarray(mask)].mean())
 
 
 def _reading_order(boxes: np.ndarray) -> list[int]:
@@ -137,11 +165,54 @@ def _reading_order(boxes: np.ndarray) -> list[int]:
     order = sorted(range(len(boxes)), key=lambda i: (tops[i], lefts[i]))
     for i in range(1, len(order)):
         j = i
-        while j and abs(tops[order[j]] - tops[order[j - 1]]) < min(heights[order[j]], heights[order[j - 1]]) / 2 \
-                and lefts[order[j]] < lefts[order[j - 1]]:
+        while (
+            j
+            and abs(tops[order[j]] - tops[order[j - 1]]) < min(heights[order[j]], heights[order[j - 1]]) / 2
+            and lefts[order[j]] < lefts[order[j - 1]]
+        ):
             order[j - 1], order[j] = order[j], order[j - 1]
             j -= 1
     return order
+
+
+def _column_order(boxes: np.ndarray) -> list[int]:
+    """The order of lines that `_reading_order` has sorted, on a page with columns."""
+    across = boxes[:, 1] - boxes[:, 0]
+    tilt = np.median(np.arctan2(across[:, 1], across[:, 0]))
+    level = boxes @ np.array([[np.cos(tilt), -np.sin(tilt)], [np.sin(tilt), np.cos(tilt)]])
+    return _by_column(list(range(len(boxes))), np.hstack([level.min(axis=1), level.max(axis=1)]))
+
+
+def _by_column(order: list[int], boxes: np.ndarray) -> list[int]:
+    """Put columns of running text one after the other, between the lines that go across them."""
+    left, top, right, bottom = boxes[order].T
+    slack = np.median(bottom - top) / 2  # boxes are a little larger than their text
+    best, sides = 0, ()
+    for x in np.unique(left):
+        before, after = right <= x + slack, left >= x - slack
+        count = before.sum() + after.sum()
+        if count > best and _running_text(boxes[order][before]) and _running_text(boxes[order][after]):
+            best, sides = count, (before, after)
+    if not sides:
+        return order
+    middle, order = (top + bottom) / 2, np.array(order)
+    result, start = [], -np.inf
+    for end in [*np.unique(middle[~(sides[0] | sides[1])]), np.inf]:
+        for side in sides:
+            part = order[side & (middle > start) & (middle < end)].tolist()
+            result += _by_column(part, boxes) if part else []
+        result += order[middle == end].tolist()
+        start = end
+    return result
+
+
+def _running_text(boxes: np.ndarray) -> bool:
+    """Whether most lines are long and about equally long. Those of most tables, forms and receipts are not."""
+    if len(boxes) < 4:
+        return False
+    widths, heights = (boxes[:, 2:] - boxes[:, :2]).T
+    usual = np.median(widths)
+    return usual > 8 * np.median(heights) and np.mean(abs(widths / usual - 1) < 0.2) > 0.6
 
 
 def _crop(photo: Image.Image, box: np.ndarray) -> Image.Image:
@@ -153,20 +224,20 @@ def _crop(photo: Image.Image, box: np.ndarray) -> Image.Image:
     return line.transpose(Image.Transpose.ROTATE_90) if height >= 1.5 * width else line
 
 
-@lru_cache(maxsize=None)
+@cache
 def _characters(name: str) -> list[str]:
     """The recognizer's outputs: number 0 means "no letter here", the last one is a space."""
-    return ["", *files(__package__).joinpath(name).read_text("utf-8").split("\n")[:-1], " "]
+    return ["", *files(__package__).joinpath("assets", name).read_text("utf-8").split("\n")[:-1], " "]
 
 
-def _recognize(lines: list[Image.Image], model: str, characters: str, batch: int = 6) -> tuple[list[str], np.ndarray]:
+def _recognize(lines: list[Image.Image], model: str, characters: str) -> tuple[list[str], np.ndarray]:
     texts, scores = [""] * len(lines), np.zeros(len(lines))
     net = session(model)
     characters = _characters(characters)
     # Lines of similar length go together, so that little of each batch is padding.
     order = sorted(range(len(lines)), key=lambda i: lines[i].width / lines[i].height)
-    for start in range(0, len(order), batch):
-        group = order[start:start + batch]
+    for start in range(0, len(order), _BATCH):
+        group = order[start : start + _BATCH]
         width = min(3200, int(_HEIGHT * max(320 / _HEIGHT, *(lines[i].width / lines[i].height for i in group))))
         pixels = np.zeros((len(group), 3, _HEIGHT, width), np.float32)  # padding is grey after normalizing
         for row, i in enumerate(group):

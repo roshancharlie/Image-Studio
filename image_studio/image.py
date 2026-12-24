@@ -1,18 +1,21 @@
 """Open any supported input, and bring it to plain sRGB."""
+
 import io
 import re
 from os import PathLike
 from pathlib import Path
 
 import numpy as np
-from PIL import ExifTags, Image, ImageCms, ImageDraw, ImageFont, ImageOps, features
+from PIL import ExifTags, Image, ImageCms, ImageDraw, ImageFont, ImageOps, UnidentifiedImageError, features
 
 ImageInput = str | PathLike | bytes | Image.Image | np.ndarray
 
-# HEIC cannot be opened, but is listed so that such photos are reported and not silently missed.
 # Scripts whose letters change shape or order when joined (Hebrew, Arabic, Indic, Tibetan, Myanmar, Khmer).
 _SHAPED = re.compile("[\u0590-\u0dff\u0f00-\u109f\u1780-\u17ff\ufb1d-\ufdff\ufe70-\ufeff]")
+# HEIC cannot be opened, but is listed so that such photos are reported and not silently missed.
 _EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".avif", ".bmp", ".tif", ".tiff", ".heic", ".heif"}
+# Header names for HEVC pictures. "mif1" alone says nothing: AVIF files use it too.
+_HEIC = {b"heic", b"heix", b"heim", b"heis", b"hevc", b"hevx", b"hevm", b"hevs"}
 
 
 def load(image: ImageInput) -> Image.Image:
@@ -21,8 +24,28 @@ def load(image: ImageInput) -> Image.Image:
         return Image.fromarray(image)
     if isinstance(image, Image.Image):
         return ImageOps.exif_transpose(image)
-    with Image.open(io.BytesIO(image) if isinstance(image, bytes) else image) as opened:
+    with _open(image) as opened:
         return ImageOps.exif_transpose(opened)
+
+
+def _open(source: str | PathLike | bytes) -> Image.Image:
+    """`Image.open`, but saying what a HEIC photo is."""
+    try:
+        return Image.open(io.BytesIO(source) if isinstance(source, bytes) else source)
+    except UnidentifiedImageError as error:
+        if isinstance(source, bytes):
+            name, header = "", source[:256]
+        else:
+            with open(source, "rb") as file:
+                name, header = f"{str(source)!r}: ", file.read(256)
+        brands = header[8 : min(int.from_bytes(header[:4]), len(header))]
+        is_heic = header[4:8] == b"ftyp" and any(brands[i : i + 4] in _HEIC for i in range(0, len(brands), 4))
+        if not is_heic or "HEIF" in Image.OPEN:  # with a HEIF opener registered, the file is damaged
+            raise
+        raise UnidentifiedImageError(
+            f"{name}this is a HEIC/HEIF photo, which Pillow cannot open. Save it as JPEG on your phone or computer, "
+            "or in Python: pip install pillow-heif, then pillow_heif.register_heif_opener()"
+        ) from error
 
 
 def image_names(folder: str | PathLike) -> list[str]:
@@ -35,9 +58,10 @@ def image_names(folder: str | PathLike) -> list[str]:
 
 def upright_size(path: str | PathLike) -> tuple[int, int]:
     """The same as `load(path).size`, without decoding the pixels."""
-    with Image.open(path) as image:
+    with _open(path) as image:
         turned = image.getexif().get(ExifTags.Base.Orientation) in (5, 6, 7, 8)
-        return image.size[::-1] if turned else image.size
+        # Pillow gives the size of a TIFF turned already.
+        return image.size[::-1] if turned and image.format != "TIFF" else image.size
 
 
 def to_rgb(image: Image.Image) -> Image.Image:
@@ -64,6 +88,11 @@ def flatten(image: Image.Image, background: str | tuple = "white") -> Image.Imag
     result = Image.new("RGB", image.size, background)
     result.paste(image, mask=image.getchannel("A") if image.mode == "RGBA" else None)
     return result
+
+
+def load_rgb(image: ImageInput) -> Image.Image:
+    """`load`, as plain RGB for a model: see-through parts become white."""
+    return flatten(to_rgb(load(image)))
 
 
 def regions(mask: np.ndarray) -> list[np.ndarray]:
@@ -99,9 +128,10 @@ def regions(mask: np.ndarray) -> list[np.ndarray]:
 
 
 def text_image(
-    text: str, box: tuple[int, int], font: str | PathLike | None, fill="white", outline: str | tuple | None = "black"
+    text: str, box: tuple[int, int], font: str | PathLike | None, outline: str | tuple | None = "black"
 ) -> Image.Image:
-    """The text on a transparent image as large as fits in `box`, with an outline unless `outline` is None."""
+    """White text on a transparent image as large as fits in `box`, with an outline unless `outline` is None."""
+
     def measure(size):
         face = ImageFont.truetype(font, size) if font else ImageFont.load_default(size)
         stroke = max(1, round(size / 25)) if outline else 0
@@ -123,5 +153,5 @@ def text_image(
             break
         size = min(size - 1, size * min(box[0] / (right - left), box[1] / (bottom - top)))
     mark = Image.new("RGBA", (right - left, bottom - top))
-    ImageDraw.Draw(mark).text((-left, -top), text, fill, face, stroke_width=stroke, stroke_fill=outline)
+    ImageDraw.Draw(mark).text((-left, -top), text, "white", face, stroke_width=stroke, stroke_fill=outline)
     return mark

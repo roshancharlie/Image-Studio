@@ -1,27 +1,30 @@
 """Remove something from a photo and fill the gap from what surrounds it."""
+
 import numpy as np
 from PIL import Image
 
-from .image import ImageInput, flatten, load, regions, to_rgb
+from .image import ImageInput, load, load_rgb, regions
 from .models import session
 
-_GROW = 4  # pixels added around the mask: masks hug the object, and its edge pixels would bleed back into the fill
 _SIDE = 512  # LaMa's input size, and the smallest crop, so that small holes are filled at full resolution
 
 
-def erase(image: ImageInput, mask: ImageInput, quality: str = "light") -> Image.Image:
+def erase(image: ImageInput, mask: ImageInput, quality: str = "light", grow: int = 4) -> Image.Image:
     """Remove what `mask` covers (its non-zero pixels) and fill it in from the surroundings.
 
     Light uses MI-GAN, heavy LaMa, which is slower and fills large holes better. Each separate area is filled in its
-    own crop and only the masked pixels change.
+    own crop and only the masked pixels change. `grow` widens the mask by that many pixels: whatever is left of an
+    object bleeds into the fill. Rough masks of large photos need more, see `segment` in the docs.
     """
     if quality not in ("light", "heavy"):
         raise ValueError(f"quality must be 'light' or 'heavy', not {quality!r}")
-    photo = flatten(to_rgb(load(image)))
+    if grow < 0:
+        raise ValueError(f"grow must be 0 or more, not {grow}")
+    photo = load_rgb(image)
     hole = load(mask).convert("L")
     if hole.size != photo.size:
         raise ValueError(f"the mask is {hole.size[0]}x{hole.size[1]}, the image {photo.size[0]}x{photo.size[1]}")
-    holes = _grow(np.asarray(hole) > 0, _GROW)
+    holes = _grow(np.asarray(hole) > 0, grow)
     hole = Image.fromarray(holes.astype(np.uint8) * 255)
     filled = np.zeros_like(holes)
     fill = _migan if quality == "light" else _lama
@@ -31,7 +34,7 @@ def erase(image: ImageInput, mask: ImageInput, quality: str = "light") -> Image.
         box = _around(*points.min(0), *(points.max(0) + 1), photo.size)
         crop, cut = photo.crop(box), hole.crop(box)
         photo.paste(fill(crop, cut), box[:2], cut)
-        filled[box[1]:box[3], box[0]:box[2]] |= holes[box[1]:box[3], box[0]:box[2]]
+        filled[box[1] : box[3], box[0] : box[2]] |= holes[box[1] : box[3], box[0] : box[2]]
     return photo
 
 

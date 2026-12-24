@@ -2,6 +2,7 @@
 
 Boxes always belong to the upright image, as `load` returns it.
 """
+
 import json
 import re
 import shutil
@@ -10,18 +11,20 @@ from os import PathLike
 from pathlib import Path, PurePosixPath
 
 import numpy as np
+from PIL import Image
 
 from .detect import Detections
 from .image import image_names, upright_size
 
 # A value in data.yaml: in double quotes, in single quotes, or plain.
-_VALUE = r'''"(?:[^"\\]|\\.)*"|'(?:[^']|'')*'|[^\s,\[\]{}"'#][^,\[\]{}\n#]*'''
+_VALUE = r""""(?:[^"\\]|\\.)*"|'(?:[^']|'')*'|[^\s,\[\]{}"'#][^,\[\]{}\n#]*"""
 
 
 def write_coco(parts: dict[str, dict[str, Detections]], folder: str | PathLike, out: str | PathLike) -> None:
     """Write one COCO file for each part, such as out/train.json, for the images in `folder`.
 
     `parts` is what `split` returns, or {"all": labels}. All parts number the classes in the same way. Scores are kept.
+    `masks` are written as uncompressed run-length data, which Label Studio cannot import.
     """
     numbers = {label: number for number, label in enumerate(_classes(parts), 1)}
     texts = {}
@@ -33,14 +36,24 @@ def write_coco(parts: dict[str, dict[str, Detections]], folder: str | PathLike, 
         for image_id, (name, found) in enumerate(labels.items(), 1):
             width, height = upright_size(Path(folder, name))
             images.append({"id": image_id, "file_name": name, "width": width, "height": height})
-            for box, score, label in zip(found.boxes, found.scores, found.labels):
+            masks = [None] * len(found.labels) if found.masks is None else found.masks
+            if found.masks is not None and np.shape(masks) != (len(found.labels), height, width):
+                raise ValueError(f"{name!r}: masks must be {(len(found.labels), height, width)}, not {np.shape(masks)}")
+            for box, score, label, mask in zip(found.boxes, found.scores, found.labels, masks):
                 left, top, right, bottom = box.tolist()
                 sides = [round(n, 2) for n in (left, top, right - left, bottom - top)]
-                annotations.append({
-                    "id": len(annotations) + 1, "image_id": image_id, "category_id": numbers[label], "bbox": sides,
-                    "area": round(sides[2] * sides[3], 2), "iscrowd": 0, "segmentation": [],
-                    "score": round(float(score), 4),
-                })
+                annotations.append(
+                    {
+                        "id": len(annotations) + 1,
+                        "image_id": image_id,
+                        "category_id": numbers[label],
+                        "bbox": sides,
+                        "area": round(sides[2] * sides[3], 2) if mask is None else int(np.count_nonzero(mask)),
+                        "iscrowd": 0,
+                        "segmentation": [] if mask is None else _runs(mask),
+                        "score": round(float(score), 4),
+                    }
+                )
         categories = [{"id": number, "name": label} for label, number in numbers.items()]
         texts[path] = json.dumps({"images": images, "annotations": annotations, "categories": categories})
     Path(out).mkdir(parents=True, exist_ok=True)
@@ -48,10 +61,12 @@ def write_coco(parts: dict[str, dict[str, Detections]], folder: str | PathLike, 
         path.write_text(text, "utf-8")
 
 
-def read_coco(path: str | PathLike) -> dict[str, Detections]:
+def read_coco(path: str | PathLike, masks: bool = False) -> dict[str, Detections]:
     """Read the boxes of a COCO file. Returns {file name in the COCO file: Detections}, with score 1 where it has none.
 
     Boxes around a whole crowd (`iscrowd`) are left out, because they are not one object.
+    `masks=True` also reads the outlines (polygons or run-length data) of an image if all its objects have one.
+    Every mask is as large as its image, so this can need much memory.
     """
     data = json.loads(Path(path).read_text("utf-8-sig"))
     names = {category["id"]: category["name"] for category in data["categories"]}
@@ -60,8 +75,16 @@ def read_coco(path: str | PathLike) -> dict[str, Detections]:
         if not item.get("iscrowd"):
             left, top, width, height = item["bbox"]
             box = left, top, left + width, top + height
-            found[item["image_id"]].append((box, item.get("score", 1), names[item["category_id"]]))
-    return {image["file_name"]: _detections(found[image["id"]]) for image in data["images"]}
+            score, label = item.get("score", 1), names[item["category_id"]]
+            found[item["image_id"]].append((box, score, label, item.get("segmentation")))
+    labels = {}
+    for image in data["images"]:
+        items = sorted(found[image["id"]], key=lambda item: -item[1])  # masks must be in the order of `_detections`
+        labels[image["file_name"]] = _detections([item[:3] for item in items])
+        outlines = [item[3] for item in items]
+        if masks and outlines and all(isinstance(outline, (dict, list)) and outline for outline in outlines):
+            labels[image["file_name"]].masks = _masks(outlines, image)
+    return labels
 
 
 def write_yolo(parts: dict[str, dict[str, Detections]], folder: str | PathLike, out: str | PathLike) -> None:
@@ -126,6 +149,95 @@ def _detections(items: list[tuple]) -> Detections:
     items = sorted(items, key=lambda item: -item[1])
     boxes, scores, labels = zip(*items) if items else ((), (), ())
     return Detections(np.array(boxes, float).reshape(-1, 4), np.array(scores, float), list(labels))
+
+
+def _runs(mask: np.ndarray) -> dict:
+    """COCO run-length data: down one column after another, how many pixels are False, then True, and so on."""
+    flat = np.ravel(mask, order="F").astype(bool)
+    changes = np.flatnonzero(np.diff(flat, prepend=False))
+    return {"size": list(mask.shape), "counts": np.diff(changes, prepend=0, append=flat.size).tolist()}
+
+
+def _masks(outlines: list, image: dict) -> np.ndarray:
+    """One mask for each outline: a list of polygons, or run-length data."""
+    name = image["file_name"]
+    # Polygons have no size of their own. Files with only run-length data may leave out the image's.
+    if all(isinstance(outline, dict) for outline in outlines):
+        size = outlines[0].get("size")
+    else:
+        size = [image.get("height"), image.get("width")]
+    # Checked before `zeros`, which would take any amount of memory. Pillow opens no image above twice its limit.
+    limit = 2 * (Image.MAX_IMAGE_PIXELS or float("inf"))
+    if not (
+        isinstance(size, list)
+        and len(size) == 2
+        and all(isinstance(n, int) and n > 0 for n in size)
+        and size[0] * size[1] <= limit
+    ):
+        raise ValueError(f"{name!r}: outlines cannot be read for an image of height and width {size}")
+    height, width = size
+    masks = np.zeros((len(outlines), height, width), bool)
+    for mask, outline in zip(masks, outlines):
+        if isinstance(outline, list):
+            for points in outline:
+                _fill(mask, points, name)
+            continue
+        counts = outline.get("counts")
+        counts = _counts(counts) if isinstance(counts, str) else counts
+        # Checked before `repeat`, for the same reason.
+        if not (
+            outline.get("size") == size
+            and isinstance(counts, list)
+            and all(isinstance(n, int) and n >= 0 for n in counts)
+            and sum(counts) == height * width
+        ):
+            raise ValueError(f"{name!r}: the run-length data does not fit a {width} x {height} image")
+        mask[:] = np.repeat(np.arange(len(counts)) % 2 == 1, counts).reshape(width, height).T
+    return masks
+
+
+def _fill(mask: np.ndarray, points: list, name: str) -> None:
+    """Add the pixels whose centre is inside the polygon [x1, y1, x2, y2, ...] to the mask."""
+    # The bound also refuses NaN and infinity. Corners a little outside the image are usual.
+    if not (
+        isinstance(points, list)
+        and len(points) >= 6
+        and len(points) % 2 == 0
+        and all(isinstance(n, (int, float)) and abs(n) < 1e9 for n in points)
+    ):
+        raise ValueError(f"{name!r}: a polygon needs 3 or more points, as numbers [x1, y1, x2, y2, ...]")
+    height, width = mask.shape
+    corners = np.array(points, float).reshape(-1, 2)
+    flips = np.zeros((height, width + 1), bool)  # where each row goes into or out of the polygon
+    for (x1, y1), (x2, y2) in zip(corners, np.roll(corners, -1, axis=0)):
+        first, end = np.clip(np.ceil(np.sort([y1, y2]) - 0.5), 0, height).astype(int)
+        if first < end:
+            rows = np.arange(first, end)
+            x = x1 + (rows + 0.5 - y1) * ((x2 - x1) / (y2 - y1))
+            flips[rows, np.clip(np.ceil(x - 0.5), 0, width).astype(int)] ^= True
+    # OR: the polygons of one object are parts of it, not holes.
+    mask |= np.logical_xor.accumulate(flips, axis=1)[:, :width]
+
+
+def _counts(text: str) -> list[int]:
+    """The counts in a compressed run-length string, as maskApi.c of the COCO API writes them. [] if it is damaged.
+
+    Each character holds 5 bits of a number, lowest first, and says if more follow. The 4th and later counts are
+    stored as the difference from the count two places before.
+    """
+    counts, value, shift = [], 0, 0
+    for char in text:
+        bits = ord(char) - 48
+        if not 0 <= bits < 64 or shift > 60:
+            return []
+        value |= (bits & 31) << shift
+        shift += 5
+        if not bits & 32:
+            if bits & 16:  # the number is negative
+                value -= 1 << shift
+            counts.append(value + (counts[-2] if len(counts) > 2 else 0))
+            value = shift = 0
+    return [] if shift else counts
 
 
 def _label_name(image: str) -> str | None:

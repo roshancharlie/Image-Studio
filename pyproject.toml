@@ -5,21 +5,51 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "image-studio"
 version = "0.1.0"
-description = "Light and heavy image tools behind plain Python functions"
+description = "Remove backgrounds, blur faces, read text, count objects and label images with plain Python functions"
 readme = "README.md"
 requires-python = ">=3.11"
 license = "Apache-2.0"
-dependencies = ["numpy", "pillow"]
+dependencies = ["numpy", "pillow>=11.3"]  # 11.3: AVIF
+classifiers = [
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Multimedia :: Graphics",
+    "Topic :: Scientific/Engineering :: Image Recognition",
+]
 
 [project.optional-dependencies]
 # Install one, never both: they overwrite each other's files and CUDA silently stops working.
 cpu = ["onnxruntime"]
 gpu = ["onnxruntime-gpu[cuda,cudnn]"]  # CUDA 13 and cuDNN 9 come as pip wheels: no CUDA install needed
 video = ["av>=17.1"]
-dev = ["pytest", "av>=17.1"]
+dev = ["pytest", "av>=17.1", "pre-commit"]
+
+[project.urls]
+Homepage = "https://github.com/roshancharlie/Image-Studio"
+Documentation = "https://github.com/roshancharlie/Image-Studio/tree/main/docs"
+Issues = "https://github.com/roshancharlie/Image-Studio/issues"
+Changelog = "https://github.com/roshancharlie/Image-Studio/blob/main/CHANGELOG.md"
+
+[project.scripts]
+image-studio = "image_studio.cli:main"
 
 [tool.setuptools]
-packages = ["image_studio"]
+packages = ["image_studio", "image_studio.assets"]
 
 [tool.setuptools.package-data]
-image_studio = ["ocr_characters*.txt"]
+image_studio = ["assets/*.txt"]
+
+[tool.ruff]
+line-length = 120
+extend-exclude = ["*.md"]  # the examples in the docs are laid out by hand
+
+[tool.ruff.lint]
+extend-select = ["C901"]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 12

@@ -1,8 +1,10 @@
 """Offline tests: a stand-in session and local files replace the real models."""
+
 import hashlib
 import io
 import sys
 import threading
+import urllib.error
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from types import SimpleNamespace
 
@@ -13,7 +15,6 @@ from PIL import Image
 import image_studio as ims
 from image_studio import background, models
 from image_studio.image import load
-
 
 SUBJECT = {"light": 1, "heavy": 20}  # ISNet returns probabilities, BiRefNet returns logits
 NOTHING = {"light": 0, "heavy": -20}
@@ -59,18 +60,30 @@ def test_background_colour(monkeypatch):
     assert (result.mode, result.getpixel((5, 5))) == ("RGB", (0, 255, 0))
 
 
+def test_a_cutout_does_not_keep_the_background(monkeypatch):
+    output = np.zeros((1024, 1024))
+    output[:, 512:] = 1  # the right half is the subject
+    fake_model(monkeypatch, output)
+    result = ims.remove_background(Image.new("RGB", (40, 20), (200, 100, 50)))
+    assert result.getpixel((5, 5)) == (0, 0, 0, 0)
+    assert result.getpixel((35, 5)) == (200, 100, 50, 255)
+
+
 def test_transparent_pixels_stay_transparent(monkeypatch):
     fake_model(monkeypatch, np.ones((1024, 1024)))
     result = ims.remove_background(Image.new("RGBA", (30, 20), (255, 0, 0, 0)))
     assert result.getchannel("A").getextrema() == (0, 0)
 
 
-@pytest.mark.parametrize("options, model", [
-    ({"quality": "heavy"}, ("birefnet-lite", "auto")),
-    ({"quality": "heavy", "half": True}, ("birefnet-lite-fp16", "auto")),
-    ({"quality": "heavy", "device": "cpu"}, ("birefnet-lite", "cpu")),
-    ({"device": "cpu"}, ("isnet", "cpu")),
-])
+@pytest.mark.parametrize(
+    "options, model",
+    [
+        ({"quality": "heavy"}, ("birefnet-lite", "auto")),
+        ({"quality": "heavy", "half": True}, ("birefnet-lite-fp16", "auto")),
+        ({"quality": "heavy", "device": "cpu"}, ("birefnet-lite", "cpu")),
+        ({"device": "cpu"}, ("isnet", "cpu")),
+    ],
+)
 def test_device_and_half_pick_the_model(monkeypatch, options, model):
     asked = fake_model(monkeypatch, np.zeros((1024, 1024)))
     ims.remove_background(Image.new("RGB", (8, 8)), **options)
@@ -105,6 +118,24 @@ def test_load_accepts_every_input_type(tmp_path):
     path.unlink()  # fails on Windows if load() left the file open
 
 
+@pytest.mark.parametrize(
+    "brands, heic",
+    [
+        (b"heic\0\0\0\0mif1heic", True),
+        (b"mif1\0\0\0\0mif1heic", True),
+        (b"mif1\0\0\0\0mif1avif", False),
+    ],
+)
+def test_a_heic_photo_is_named_whatever_its_extension(tmp_path, brands, heic):
+    data = (8 + len(brands)).to_bytes(4) + b"ftyp" + brands + bytes(100)
+    (tmp_path / "IMG_1.jpg").write_bytes(data)
+    for source in (data, tmp_path / "IMG_1.jpg"):
+        with pytest.raises(OSError) as refused:
+            load(source)
+        assert ("HEIC" in str(refused.value)) == heic
+    assert "IMG_1.jpg" in str(refused.value)
+
+
 def test_load_applies_exif_rotation():
     exif = Image.Exif()
     exif[274] = 6  # camera held sideways
@@ -116,6 +147,7 @@ def test_load_applies_exif_rotation():
 @pytest.fixture
 def model_server(monkeypatch, tmp_path):
     """Serve `server.body` as the model "test". Each response stops after `server.limit` bytes."""
+
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
             server.requests += 1
@@ -127,7 +159,7 @@ def model_server(monkeypatch, tmp_path):
             self.send_response(206 if server.ranges else 200)
             self.send_header("Content-Length", str(len(server.body) - start))
             self.end_headers()
-            self.wfile.write(server.body[start:start + server.limit])
+            self.wfile.write(server.body[start : start + server.limit])
 
         def log_message(self, *args):
             pass
@@ -136,11 +168,15 @@ def model_server(monkeypatch, tmp_path):
     server.body, server.limit, server.ranges, server.requests = b"x" * 5000, 10**6, True, 0
     monkeypatch.setattr(models, "CACHE", tmp_path / "cache")
     monkeypatch.setattr(models.time, "sleep", lambda seconds: None)
-    monkeypatch.setitem(models.MODELS, "test", {
-        "url": f"http://127.0.0.1:{server.server_port}/",
-        "sha256": hashlib.sha256(server.body).hexdigest(),
-        "licence": "MIT",
-    })
+    monkeypatch.setitem(
+        models.MODELS,
+        "test",
+        {
+            "url": f"http://127.0.0.1:{server.server_port}/",
+            "sha256": hashlib.sha256(server.body).hexdigest(),
+            "licence": "MIT",
+        },
+    )
     threading.Thread(target=server.serve_forever, daemon=True).start()
     yield server
     server.shutdown()
@@ -155,6 +191,78 @@ def test_download_resumes_after_dropped_connections(model_server):
     assert model_server.requests == 8  # served from the cache
 
 
+LOCKED = {"X-Error-Code": "GatedRepo"}  # how Hugging Face marks a model that needs a login
+
+
+@pytest.mark.parametrize(
+    "host, token, works",
+    [
+        ("huggingface.co", "right", True),
+        ("huggingface.co", "wrong", False),
+        ("huggingface.co", "", False),
+        ("example.com", "right", False),
+    ],
+)
+def test_only_hugging_face_gets_the_token_and_only_when_it_asks(monkeypatch, tmp_path, host, token, works):
+    sent = []
+
+    def urlopen(request, timeout):
+        sent.append(request.unredirected_hdrs.get("Authorization"))
+        assert "Authorization" not in request.headers  # those would follow a redirect to another server
+        if sent[-1] != "Bearer right":
+            raise urllib.error.HTTPError(request.full_url, 401, "Unauthorized", LOCKED, None)
+        body = io.BytesIO(b"model")
+        body.status, body.length = 206, 5
+        return body
+
+    monkeypatch.setattr(models.urllib.request, "urlopen", urlopen)
+    monkeypatch.setenv("HF_TOKEN", token)
+    monkeypatch.setenv("HF_HOME", str(tmp_path))  # no saved login there
+    file = io.BytesIO()
+    if works:
+        models._download(f"https://{host}/me/model/resolve/1/a.onnx", file)
+        assert file.getvalue() == b"model" and sent == [None, "Bearer right"]
+    else:
+        error = PermissionError if host == "huggingface.co" else urllib.error.HTTPError
+        with pytest.raises(error, match="https://huggingface.co/me/model," if error is PermissionError else "401"):
+            models._download(f"https://{host}/me/model/resolve/1/a.onnx", file)
+        assert sent == ([None, "Bearer wrong"] if token == "wrong" else [None])
+
+
+def test_a_deleted_model_does_not_ask_for_a_login(monkeypatch):
+    sent = []
+
+    def urlopen(request, timeout):
+        sent.append(request.unredirected_hdrs.get("Authorization"))
+        raise urllib.error.HTTPError(request.full_url, 401, "Unauthorized", {}, None)
+
+    monkeypatch.setattr(models.urllib.request, "urlopen", urlopen)
+    monkeypatch.setenv("HF_TOKEN", "right")
+    with pytest.raises(urllib.error.HTTPError):
+        models._download("https://huggingface.co/me/deleted/resolve/1/a.onnx", io.BytesIO())
+    assert sent == [None]
+
+
+def test_a_research_only_model_says_so_in_the_log_and_the_error(monkeypatch, tmp_path, caplog):
+    def urlopen(request, timeout):
+        raise urllib.error.HTTPError(request.full_url, 401, "Unauthorized", LOCKED, None)
+
+    monkeypatch.setattr(models.urllib.request, "urlopen", urlopen)
+    monkeypatch.setattr(models, "CACHE", tmp_path)
+    monkeypatch.setattr(models, "_hugging_face_token", lambda: None)
+    with pytest.raises(PermissionError, match="licence of adaface is non-commercial research only"):
+        models.fetch("adaface")
+    assert "research only" in caplog.text
+
+
+def test_the_saved_hugging_face_login_is_found(monkeypatch, tmp_path):
+    monkeypatch.delenv("HF_TOKEN", raising=False)
+    monkeypatch.setenv("HF_HOME", str(tmp_path))
+    assert models._hugging_face_token() is None
+    (tmp_path / "token").write_text("saved\n")
+    assert models._hugging_face_token() == "saved"
+
+
 def test_download_works_without_range_support(model_server):
     model_server.ranges = False
     assert models.fetch("test").read_bytes() == model_server.body
@@ -164,7 +272,7 @@ def test_download_works_without_range_support(model_server):
 def test_interrupted_download_continues_on_the_next_call(model_server, monkeypatch, received):
     original = model_server.body
 
-    def interrupted(url, file):
+    def interrupted(url, file, limits):
         file.write(original[:received])
         raise KeyboardInterrupt
 
@@ -178,11 +286,14 @@ def test_interrupted_download_continues_on_the_next_call(model_server, monkeypat
     assert len(list(models.CACHE.iterdir())) == 1
 
 
-@pytest.mark.parametrize("body, limit, error, requests", [
-    (b"y" * 5000, 10**6, "corrupt", 1),
-    (b"x" * 5000, 0, "Could not download", 5),
-    (None, 0, "404", 1),
-])
+@pytest.mark.parametrize(
+    "body, limit, error, requests",
+    [
+        (b"y" * 5000, 10**6, "corrupt", 1),
+        (b"x" * 5000, 0, "Could not download", 5),
+        (None, 0, "404", 1),
+    ],
+)
 def test_failed_download_is_never_used_and_can_be_retried(model_server, body, limit, error, requests):
     good = model_server.body
     model_server.body, model_server.limit = body, limit
@@ -195,18 +306,21 @@ def test_failed_download_is_never_used_and_can_be_retried(model_server, body, li
     assert models.fetch("test").read_bytes() == good
 
 
-def test_missing_runtime_names_the_extra(monkeypatch):
+def test_missing_runtime_names_the_package(monkeypatch):
     monkeypatch.setitem(sys.modules, "onnxruntime", None)
     models.session.cache_clear()
-    with pytest.raises(ImportError, match=r"image-studio\[cpu\]"):
+    with pytest.raises(ImportError, match="pip install onnxruntime"):
         models.session("birefnet-lite")
 
 
-@pytest.mark.parametrize("gpu_runtime, both, fix", [
-    (False, False, r"pip uninstall -y onnxruntime, then"),
-    (True, True, r"onnxruntime-gpu, then"),
-    (True, False, r"update the NVIDIA driver"),
-])
+@pytest.mark.parametrize(
+    "gpu_runtime, both, fix",
+    [
+        (False, False, r"pip uninstall -y onnxruntime, then"),
+        (True, True, r"onnxruntime-gpu, then"),
+        (True, False, r"update the NVIDIA driver"),
+    ],
+)
 def test_unused_gpu_names_the_fix(monkeypatch, caplog, gpu_runtime, both, fix):
     monkeypatch.setattr(models, "_nvidia_gpu", lambda: True)
     runtime = "onnxruntime-gpu" if gpu_runtime else "onnxruntime"
@@ -227,9 +341,13 @@ def test_no_gpu_no_warning(monkeypatch, caplog):
 def test_gpu_that_cannot_start_falls_back_to_cpu(caplog):
     def fail(*args):
         raise RuntimeError("CUDA Provider not available")
+
     fake = SimpleNamespace(
-        preload_dlls=lambda: None, OrtMemoryInfo=lambda *args: None, OrtArenaCfg=lambda cfg: None,
-        OrtAllocatorType=SimpleNamespace(ORT_ARENA_ALLOCATOR=0), OrtMemType=SimpleNamespace(DEFAULT=0),
+        preload_dlls=lambda: None,
+        OrtMemoryInfo=lambda *args: None,
+        OrtArenaCfg=lambda cfg: None,
+        OrtAllocatorType=SimpleNamespace(ORT_ARENA_ALLOCATOR=0),
+        OrtMemType=SimpleNamespace(DEFAULT=0),
         create_and_register_allocator_v2=fail,
     )
     assert models._share_gpu_memory.__wrapped__(fake) is False

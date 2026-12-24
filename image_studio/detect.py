@@ -1,14 +1,17 @@
-"""Find objects with RF-DETR, faces with YuNet and number plates with D-FINE."""
+"""Find objects and their outlines with RF-DETR, faces with YuNet and number plates with D-FINE."""
+
 from collections.abc import Sequence
 from dataclasses import dataclass
 
 import numpy as np
 from PIL import Image, ImageOps
 
-from .image import ImageInput, flatten, load, to_rgb
+from .enhance import _starts
+from .image import ImageInput, load_rgb
 from .models import run, session, sigmoid
 
 _MODELS = {"light": "rf-detr-nano", "heavy": "rf-detr-large"}
+_SLICE = 640  # side of the pieces; 320 found more small objects, but was four times slower and wrong more often
 
 # The position in this list is the class number the model returns. Empty numbers were never used by COCO.
 _CLASSES = """
@@ -24,40 +27,96 @@ vase,scissors,teddy bear,hair drier,toothbrush
 @dataclass
 class Detections:
     """Item i of each field describes object i, best score first."""
+
     boxes: np.ndarray  # (n, 4): left, top, right, bottom in pixels of the upright image, as `load` returns it
     scores: np.ndarray  # (n,): 0 to 1
     labels: list[str]
     ids: np.ndarray | None = None  # (n,): the same number for the same object in every frame, set by `track`
+    masks: np.ndarray | None = None  # (n, height, width): True where the object is, set by `segment`
 
 
 def detect(
-    image: ImageInput, classes: str | Sequence[str] | None = None, quality: str = "light", min_score: float = 0.5
+    image: ImageInput,
+    classes: str | Sequence[str] | None = None,
+    quality: str = "light",
+    min_score: float = 0.5,
+    sliced: bool = False,
 ) -> Detections:
-    """Find everyday objects: the 80 COCO classes, such as person, car, dog or laptop. `classes` keeps only those."""
+    """Find everyday objects: the 80 COCO classes, such as person, car, dog or laptop. `classes` keeps only those.
+
+    `sliced=True` also searches overlapping pieces, for small objects in photos well over 640 pixels. Much slower.
+    """
     if quality not in _MODELS:
         raise ValueError(f"quality must be one of {list(_MODELS)}, not {quality!r}")
+    if sliced:
+        return _in_slices(load_rgb(image), _MODELS[quality], classes, min_score)
+    return _objects(image, _MODELS[quality], classes, min_score)
+
+
+def _in_slices(photo: Image.Image, model: str, classes: str | Sequence[str] | None, min_score: float) -> Detections:
+    """Search the whole photo and overlapping pieces of it. Objects cut off by a piece are left to the others."""
+    found = _objects(photo, model, classes, min_score)
+    if max(photo.size) <= _SLICE:
+        return found
+    boxes, scores, labels = [found.boxes], [found.scores], list(found.labels)
+    for top in _starts(photo.height, _SLICE, _SLICE // 5):
+        for left in _starts(photo.width, _SLICE, _SLICE // 5):
+            area = (left, top, min(left + _SLICE, photo.width), min(top + _SLICE, photo.height))
+            piece = _objects(photo.crop(area), model, classes, min_score)
+            corners = piece.boxes + (left, top, left, top)
+            whole = np.flatnonzero(~_cut_off(corners, area, photo.size))
+            boxes.append(corners[whole])
+            scores.append(piece.scores[whole])
+            labels += [piece.labels[i] for i in whole]
+    boxes, scores = np.concatenate(boxes), np.concatenate(scores)
+    # Moving each class to its own place keeps, for example, a person and the bicycle under them apart.
+    apart = np.array([_CLASSES.index(label) for label in labels], float)[:, None] * 2 * max(photo.size)
+    keep = _drop_overlaps(boxes + apart, scores, limit=0.5)
+    return Detections(boxes[keep], scores[keep], [labels[i] for i in keep])
+
+
+def _cut_off(boxes: np.ndarray, area: tuple[int, int, int, int], size: tuple[int, int]) -> np.ndarray:
+    """Which boxes touch (within 2 pixels) a side of `area` that is not also a side of the whole photo."""
+    inside = np.array(area) != (0, 0, *size)
+    return ((abs(boxes - area) < 2) & inside).any(axis=1)
+
+
+def segment(image: ImageInput, classes: str | Sequence[str] | None = None, min_score: float = 0.5) -> Detections:
+    """Find the same objects as `detect`, with the outline of each in `masks`.
+
+    The outlines are rough: the model draws them on 78 x 78 cells, whatever the size of the photo.
+    """
+    return _objects(image, "rf-detr-seg-nano", classes, min_score)
+
+
+def _objects(image: ImageInput, model: str, classes: str | Sequence[str] | None, min_score: float) -> Detections:
     known = set(filter(None, _CLASSES))
     wanted = {classes} if isinstance(classes, str) else known if classes is None else set(classes)
     if unknown := wanted - known:
         raise ValueError(f"unknown classes {sorted(unknown)}. Known: {', '.join(sorted(known))}")
 
-    photo = flatten(to_rgb(load(image)))
-    boxes, logits = (output[0] for output in run(session(_MODELS[quality]), photo))
+    photo = load_rgb(image)
+    boxes, logits, *outlines = (output[0] for output in run(session(model), photo))
     scores = sigmoid(logits.max(axis=1))
     labels = [_CLASSES[number] if number < len(_CLASSES) else "" for number in logits.argmax(axis=1)]
     keep = [i for i in np.argsort(-scores) if scores[i] >= min_score and labels[i] in wanted]
-    return Detections(_corners(boxes[keep], photo), scores[keep], [labels[i] for i in keep])
+    found = Detections(_corners(boxes[keep], photo), scores[keep], [labels[i] for i in keep])
+    if outlines:
+        found.masks = np.zeros((len(keep), photo.height, photo.width), bool)
+        for mask, i in zip(found.masks, keep):  # one at a time: enlarged decimals need far more memory than a mask
+            mask[:] = np.asarray(Image.fromarray(outlines[0][i]).resize(photo.size, Image.Resampling.BILINEAR)) > 0
+    return found
 
 
 def detect_faces(image: ImageInput, min_score: float = 0.6) -> Detections:
     """Find faces from about 10 pixels wide. It says where a face is, never whose it is."""
-    boxes, scores, _ = _faces(flatten(to_rgb(load(image))), min_score)
+    boxes, scores, _ = _faces(load_rgb(image), min_score)
     return Detections(boxes, scores, ["face"] * len(scores))
 
 
 def detect_plates(image: ImageInput, min_score: float = 0.3) -> Detections:
     """Find the number plates of vehicles. It says where a plate is, not what it says, and it does miss plates."""
-    photo = flatten(to_rgb(load(image)))
+    photo = load_rgb(image)
     scores, boxes = (output[0] for output in run(session("plates"), photo, normalize=((0, 0, 0), (1, 1, 1))))
     sure = scores[:, 0] >= min_score
     boxes, scores = _corners(boxes[sure], photo), scores[sure, 0]
@@ -115,7 +174,12 @@ def _drop_overlaps(boxes: np.ndarray, scores: np.ndarray, limit: float = 0.3) ->
     while len(order):
         best, order = order[0], order[1:]
         keep.append(int(best))
-        sides = np.minimum(boxes[best, 2:], boxes[order, 2:]) - np.maximum(boxes[best, :2], boxes[order, :2])
-        shared = sides.clip(0).prod(axis=1)
+        shared = shared_area(boxes[best], boxes[order])
         order = order[shared <= limit * (areas[best] + areas[order] - shared)]
     return keep
+
+
+def shared_area(box: np.ndarray, others: np.ndarray) -> np.ndarray:
+    """The area `box` has in common with each of `others`."""
+    sides = np.minimum(box[2:], others[:, 2:]) - np.maximum(box[:2], others[:, :2])
+    return sides.clip(0).prod(axis=1)

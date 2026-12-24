@@ -1,4 +1,5 @@
 """Ads: the real product cut out and laid out with a logo and text, in the common ad sizes. Nothing is redrawn."""
+
 from os import PathLike
 
 import numpy as np
@@ -120,7 +121,7 @@ def _fit(photo: Image.Image, objects: np.ndarray, size: tuple[int, int]) -> Imag
     window = min(length, round(height * size[0] / size[1]) if axis == 0 else round(width * size[1] / size[0]))
     kept = np.zeros(length + 1)
     for box in objects:  # each column (or row) a box spans counts the box's extent across the other way
-        kept[int(max(0, box[axis])) + 1:int(min(length, np.ceil(box[axis + 2]))) + 1] += box[3 - axis] - box[1 - axis]
+        kept[int(max(0, box[axis])) + 1 : int(min(length, np.ceil(box[axis + 2]))) + 1] += box[3 - axis] - box[1 - axis]
     totals = np.cumsum(kept)
     sums = totals[window:] - totals[:-window]
     best = np.flatnonzero(sums >= sums.max() - 1e-6)
@@ -136,13 +137,14 @@ def _put_logo(canvas: Image.Image, logo: Image.Image, x: int, y: int) -> None:
     solid = pixels[..., 3] > 128
     near = (np.sqrt(((pixels[..., :3] - behind) ** 2).sum(2)) < _LOGO_NEAR) & solid
     step = max(1, logo.height // 2)  # cells about a letter wide
-    cells = [(near[:, i:i + step].sum(), solid[:, i:i + step].sum()) for i in range(0, logo.width, step)]
+    cells = [(near[:, i : i + step].sum(), solid[:, i : i + step].sum()) for i in range(0, logo.width, step)]
     if max((a / b for a, b in cells if b), default=0) >= _MAX_LOW:
         dark = _luminance(np.asarray(logo))[solid].mean() < 0.3
         pad = logo.height // 4
         plate = Image.new("RGBA", canvas.size)
         ImageDraw.Draw(plate).rounded_rectangle(
-            (x - pad, y - pad, x + logo.width + pad, y + logo.height + pad), pad,
+            (x - pad, y - pad, x + logo.width + pad, y + logo.height + pad),
+            pad,
             (255, 255, 255, 204) if dark else (0, 0, 0, 153),
         )
         canvas.alpha_composite(plate)

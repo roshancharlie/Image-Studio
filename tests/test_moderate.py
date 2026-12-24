@@ -10,12 +10,15 @@ import image_studio as ims
 moderation = importlib.import_module("image_studio.moderate")  # the package exports a function of the same name
 
 
-@pytest.mark.parametrize("chances, level", [
-    ([0.97, 0.01, 0.01, 0.01], "neutral"),
-    ([0.40, 0.30, 0.20, 0.10], "low"),  # unsure which level, but probably not neutral
-    ([0.10, 0.30, 0.35, 0.25], "medium"),
-    ([0.02, 0.03, 0.05, 0.90], "high"),
-])
+@pytest.mark.parametrize(
+    "chances, level",
+    [
+        ([0.97, 0.01, 0.01, 0.01], "neutral"),
+        ([0.40, 0.30, 0.20, 0.10], "low"),  # unsure which level, but probably not neutral
+        ([0.10, 0.30, 0.35, 0.25], "medium"),
+        ([0.02, 0.03, 0.05, 0.90], "high"),
+    ],
+)
 def test_level_is_the_highest_that_is_likely(monkeypatch, chances, level):
     shapes = []
 

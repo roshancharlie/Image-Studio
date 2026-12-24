@@ -1,0 +1,9 @@
+# Runs before every commit, after `pre-commit install`. All files at once: pre-commit run --all-files
+files: \.py$  # only code: the README, docs and pictures are skipped
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.8
+    hooks:
+      - id: ruff-format
+      - id: ruff-check
+        args: [--fix]

@@ -1,4 +1,5 @@
 """Where each model comes from, how to download and load it once, and how to feed it an image."""
+
 import ctypes
 import hashlib
 import importlib.metadata
@@ -11,7 +12,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from functools import lru_cache
+from functools import cache
 from http.client import HTTPException
 from pathlib import Path
 
@@ -23,14 +24,15 @@ log = logging.getLogger(__name__)
 CACHE = Path.home() / ".cache" / "image-studio"
 
 _RELEASE = "https://github.com/danielgatis/rembg/releases/download/v0.0.0"
-_RF_DETR = (
-    "https://huggingface.co/PierreMarieCurie/rf-detr-onnx/resolve/94f91976449c187be38e649863e3dadecc312437"
-)
+_RF_DETR = "https://huggingface.co/PierreMarieCurie/rf-detr-onnx/resolve/94f91976449c187be38e649863e3dadecc312437"
 _OPENCV_ZOO = (
     "https://media.githubusercontent.com/media/opencv/opencv_zoo/26cc381e4d2594bb9f47a26eb8fd96c94a13660d/models"
 )
 
 _CLIP = "https://huggingface.co/Xenova/clip-vit-base-patch32/resolve/6b7c523703ae26e39be4b03774966f8571c7f523"
+_GROUNDING_DINO = (
+    "https://huggingface.co/onnx-community/grounding-dino-tiny-ONNX/resolve/ff690b0a8050566c290287545bd059350f3e9096"
+)
 _SIGLIP = (
     "https://huggingface.co/onnx-community/siglip2-base-patch16-224-ONNX/resolve/"
     "dedd1e35000301332db9d8d769b3c0f9d5af72ad"
@@ -65,6 +67,23 @@ MODELS = {
         "sha256": "a6ed7ddbec25bf448f72fe545b32c3c133ad6972fc4c106156b58522ffa83a9a",
         "licence": "Apache-2.0",
     },
+    # Its larger versions gave hardly better outlines (IoU 0.82 instead of 0.81 on COCO) and take 2 to 3 times as long.
+    "rf-detr-seg-nano": {
+        "url": f"{_RF_DETR}/rf-detr-seg-nano.onnx",
+        "sha256": "8d4ee9744d56cbdfe0de410bd248bbc95362c8709926c079e4ff44645f78df6e",
+        "licence": "Apache-2.0",
+    },
+    # Grounding DINO tiny, 8-bit.
+    "grounding-dino": {
+        "url": f"{_GROUNDING_DINO}/onnx/model_int8.onnx",
+        "sha256": "3bff430de583461ab3c1e8b99b19508f4fb238bf0fea0cde2c45f840a0082a26",
+        "licence": "Apache-2.0",
+    },
+    "grounding-dino-words": {
+        "url": f"{_GROUNDING_DINO}/vocab.txt",
+        "sha256": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3",
+        "licence": "Apache-2.0",
+    },
     # The 8-bit copy is half the size, but was up to 0.3 less sure about nude pictures.
     "nsfw": {
         "url": (
@@ -88,6 +107,22 @@ MODELS = {
             "b8f84f0b80c529de40b4fbb3544b84fa7233a513/inference.onnx"
         ),
         "sha256": "5435fd747c9e0efe15a96d0b378d5bd157e9492ed8fd80edf08f30d02fa24634",
+        "licence": "Apache-2.0",
+    },
+    "ppocr-det-medium": {
+        "url": (
+            "https://huggingface.co/PaddlePaddle/PP-OCRv6_medium_det_onnx/resolve/"
+            "61323801669c338b7891481ec7bac61ce31b576a/inference.onnx"
+        ),
+        "sha256": "eb13b44b25bb36f89528b68720af8a61d9cf381176107f465db1757b65d086e1",
+        "licence": "Apache-2.0",
+    },
+    "ppocr-rec-medium": {
+        "url": (
+            "https://huggingface.co/PaddlePaddle/PP-OCRv6_medium_rec_onnx/resolve/"
+            "50c7eacafc52fa7bcf4194e8cd08e46f8558504b/inference.onnx"
+        ),
+        "sha256": "9c09abf0957f7968c7586464b7397b84ad2387a0497a351af40e9acc71b673ba",
         "licence": "Apache-2.0",
     },
     # No PP-OCRv6 model reads Devanagari; this is the newest that does.
@@ -153,10 +188,10 @@ MODELS = {
         "licence": "Apache-2.0",
     },
     "adaface": {
-        "url": "https://huggingface.co/roshanmlds/adaface-ir50-webface4m-onnx/resolve/"
+        "url": "https://huggingface.co/roshanmlds/image-studio/resolve/"
         "acb4590c1818c7c76831081460de388ebcd8654c/adaface_ir50_webface4m.onnx",
         "sha256": "e7bdd024abf2e868d22a079cc75d753083ee8f829c7c452ed3823e7306a8bcba",
-        "licence": "research only (WebFace4M terms)",
+        "licence": "non-commercial research only",
     },
     "youtu-reid": {
         "url": f"{_OPENCV_ZOO}/person_reid_youtureid/person_reid_youtu_2021nov.onnx",
@@ -185,6 +220,9 @@ def fetch(name: str) -> Path:
         return path
 
     log.warning("Downloading %s to %s (first use only)", name, CACHE)
+    limits = f"Warning: the licence of {name} is {model['licence']}." if "research" in model["licence"] else ""
+    if limits:
+        log.warning(limits)
     CACHE.mkdir(parents=True, exist_ok=True)
     # Work on a private file and rename it when verified, so nobody ever loads a partial model.
     handle, partial = tempfile.mkstemp(dir=CACHE, suffix=".tmp")
@@ -194,7 +232,7 @@ def fetch(name: str) -> Path:
         os.replace(leftover, partial)
     try:
         with open(partial, "a+b") as file:
-            _download(model["url"], file)
+            _download(model["url"], file, limits)
             file.seek(0)
             digest = hashlib.file_digest(file, "sha256").hexdigest()
     except BaseException:
@@ -207,12 +245,17 @@ def fetch(name: str) -> Path:
     return path
 
 
-def _download(url: str, file) -> None:
-    """Write `url` to `file`, resuming after dropped connections. Gives up after 5 tries without progress."""
-    stalled = 0
+def _download(url: str, file, limits: str = "") -> None:
+    """Write `url` to `file`, resuming after dropped connections. Gives up after 5 tries without progress.
+
+    `limits` is a warning about the licence, for the error when a login is needed.
+    """
+    stalled, token = 0, None
     while True:
         start = file.tell()
         request = urllib.request.Request(url, headers={"Range": f"bytes={start}-"})
+        if token:
+            request.add_unredirected_header("Authorization", f"Bearer {token}")  # never sent on to the file server
         try:
             with urllib.request.urlopen(request, timeout=60) as response:
                 if response.status != 206:  # the server ignored Range and is sending the whole file
@@ -226,23 +269,44 @@ def _download(url: str, file) -> None:
         except urllib.error.HTTPError as refused:
             if refused.code == 416 and start:  # nothing left to send: the file was already complete
                 return
-            raise
+            # Hugging Face answers 401 for deleted models too; only this header says that a login would help.
+            locked = refused.headers.get("X-Error-Code") == "GatedRepo"
+            if not locked or urllib.parse.urlsplit(url).hostname != "huggingface.co":
+                raise
+            if token or not (token := _hugging_face_token()):
+                page = url.split("/resolve/")[0]
+                raise PermissionError(
+                    f"This model needs a Hugging Face account. Accept its terms at {page}, create a read token at "
+                    f"https://huggingface.co/settings/tokens, and set it as HF_TOKEN or run: hf auth login. {limits}"
+                ) from None
+            continue
         except (OSError, HTTPException) as caught:
             error = caught
         stalled = 0 if file.tell() > start else stalled + 1
         if stalled == 5:
             raise OSError(f"Could not download {url}: {error}") from error
-        time.sleep(2 ** stalled)
+        time.sleep(2**stalled)
 
 
-@lru_cache(maxsize=None)
+def _hugging_face_token() -> str | None:
+    """The user's token, from where Hugging Face's own tools keep it."""
+    if token := os.environ.get("HF_TOKEN", "").strip():
+        return token
+    home = os.environ.get("HF_HOME") or Path.home() / ".cache" / "huggingface"
+    try:
+        return Path(home, "token").read_text(encoding="utf-8").strip() or None
+    except OSError:
+        return None
+
+
+@cache
 def session(name: str, device: str = "auto"):
     """Load a model once per process: on the GPU when it can be used ("auto"), or on the CPU ("cpu")."""
     try:
         import onnxruntime
     except ImportError:
         raise ImportError(
-            'Models need a runtime. Install "image-studio[cpu]" or "image-studio[gpu]".'
+            'Models need a runtime: pip install onnxruntime, or for an NVIDIA GPU "onnxruntime-gpu[cuda,cudnn]".'
         ) from None
     available = onnxruntime.get_available_providers()
     options = onnxruntime.SessionOptions()
@@ -260,7 +324,7 @@ def session(name: str, device: str = "auto"):
     return net
 
 
-@lru_cache(maxsize=None)
+@cache
 def _share_gpu_memory(onnxruntime) -> bool:
     """Start CUDA with one memory pool for all models (each kept its own, and 8 GB ran out); False if CUDA fails."""
     onnxruntime.preload_dlls()  # the pip CUDA and cuDNN wheels are not on the DLL path; without it: CPU
@@ -268,7 +332,10 @@ def _share_gpu_memory(onnxruntime) -> bool:
     where = onnxruntime.OrtMemoryInfo("Cuda", arena, 0, default)
     try:
         onnxruntime.create_and_register_allocator_v2(
-            "CUDAExecutionProvider", where, {}, onnxruntime.OrtArenaCfg({"arena_extend_strategy": 1})  # 1: exact sizes
+            "CUDAExecutionProvider",
+            where,
+            {},
+            onnxruntime.OrtArenaCfg({"arena_extend_strategy": 1}),  # 1: exact sizes
         )
         return True
     except RuntimeError as error:
@@ -276,20 +343,20 @@ def _share_gpu_memory(onnxruntime) -> bool:
         return False
 
 
-@lru_cache(maxsize=None)
+@cache
 def _explain_unused_gpu(gpu_runtime: bool) -> None:
     """Say once, with the fix, why an NVIDIA card in this computer is not used."""
     if not _nvidia_gpu():
         return
     if _installed("onnxruntime") and _installed("onnxruntime-gpu"):
         why = "onnxruntime and onnxruntime-gpu are both installed and overwrite each other's files"
-        fix = 'pip uninstall -y onnxruntime onnxruntime-gpu, then pip install "image-studio[gpu]"'
+        fix = 'pip uninstall -y onnxruntime onnxruntime-gpu, then pip install "onnxruntime-gpu[cuda,cudnn]"'
     elif not gpu_runtime:
         why = "the CPU-only onnxruntime is installed"
-        fix = 'pip uninstall -y onnxruntime, then pip install "image-studio[gpu]"'
+        fix = 'pip uninstall -y onnxruntime, then pip install "onnxruntime-gpu[cuda,cudnn]"'
     else:
         why = "CUDA could not start (see the error above)"
-        fix = 'update the NVIDIA driver, or pip install --force-reinstall "image-studio[gpu]"'
+        fix = 'update the NVIDIA driver, or pip install --force-reinstall "onnxruntime-gpu[cuda,cudnn]"'
     log.warning("An NVIDIA GPU was found but models run on the CPU: %s. To use the GPU: %s.", why, fix)
 
 

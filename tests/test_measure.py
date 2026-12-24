@@ -1,6 +1,10 @@
+from pathlib import Path
+
 import numpy as np
 import pytest
+from PIL import Image
 
+import image_studio as ims
 from image_studio.detect import Detections
 from image_studio.measure import area, calibrate, speed
 
@@ -31,13 +35,16 @@ def test_calibration_gives_metres_everywhere_on_the_ground():
     assert area(MARKS, calibrate(to_pixels(more), more)) == pytest.approx(3.5 * 30)
 
 
-@pytest.mark.parametrize("points, metres", [
-    (MARKS[:3], METRES[:3]),
-    (MARKS, METRES[:3]),
-    (MARKS, [(0, 0), (1, 0), (2, 0), (3, 5)]),  # three on one line
-    (MARKS, [(0, 0), (1, 1), (2, 2), (3, 3)]),
-    ([MARKS[i] for i in (0, 2, 1, 3)], METRES),  # not in the same order
-])
+@pytest.mark.parametrize(
+    "points, metres",
+    [
+        (MARKS[:3], METRES[:3]),
+        (MARKS, METRES[:3]),
+        (MARKS, [(0, 0), (1, 0), (2, 0), (3, 5)]),  # three on one line
+        (MARKS, [(0, 0), (1, 1), (2, 2), (3, 3)]),
+        ([MARKS[i] for i in (0, 2, 1, 3)], METRES),  # not in the same order
+    ],
+)
 def test_marks_that_cannot_work_are_refused(points, metres):
     with pytest.raises(ValueError):
         calibrate(points, metres)
@@ -90,8 +97,11 @@ def test_a_box_cut_off_by_the_edge_is_left_out(side):
     tracks = drive([(1.75, 5 + 10 * t) for t in times])
     for found in tracks[:10]:
         left, top, right, bottom = found.boxes[0]
-        found.boxes[0] = {"left": (0, top, right, bottom), "right": (left, top, 1000, bottom),
-                          "bottom": (left, top, right, 800)}[side]
+        found.boxes[0] = {
+            "left": (0, top, right, bottom),
+            "right": (left, top, 1000, bottom),
+            "bottom": (left, top, right, 800),
+        }[side]
 
     kmh = speed(tracks, calibrate(MARKS, METRES), times, SIZE)[7].kmh
 
@@ -122,3 +132,36 @@ def test_area_mistakes_are_explained():
         area([(0, 0), (1, 1)])
     with pytest.raises(ValueError, match="bool or uint8"):
         area(np.ones((5, 5)))
+
+
+@pytest.fixture
+def scene():
+    """The demo photo, large enough to move a 960x540 view over it."""
+    return ims.load(Path(__file__).with_name("demo.jpg")).convert("RGB").resize((1100, 700), Image.Resampling.BICUBIC)
+
+
+def view(scene, x, y):
+    return scene.crop((x, y, x + 960, y + 540))
+
+
+def test_camera_shift_finds_how_far_the_picture_moved(scene):
+    before = view(scene, 60, 60)
+    after = view(scene, 73, 53)
+    after.paste((200, 30, 30), (300, 200, 520, 380))  # a passing car, and less light
+    assert ims.camera_shift(before, after.point(lambda value: value * 0.8)) == pytest.approx((-13, 7), abs=0.5)
+    assert ims.camera_shift(before, before) == pytest.approx((0, 0), abs=0.05)
+
+
+def test_camera_shift_says_when_it_cannot_tell(scene):
+    before = view(scene, 60, 60)
+    plain = Image.new("RGB", (960, 540), "gray")
+    assert ims.camera_shift(plain, plain) is None
+    assert ims.camera_shift(before, before.transpose(Image.Transpose.ROTATE_180)) is None
+    assert ims.camera_shift(before.crop((0, 0, 60, 60)), before.crop((0, 0, 60, 60))) is None
+    with pytest.raises(ValueError, match="same size"):
+        ims.camera_shift(before, scene)
+
+
+def test_camera_shift_of_a_low_picture_moved_by_half_of_its_height():
+    pixels = np.random.default_rng(0).integers(0, 256, (66, 300, 3), np.uint8)
+    assert ims.camera_shift(Image.fromarray(pixels), Image.fromarray(np.roll(pixels, -33, axis=0))) is None

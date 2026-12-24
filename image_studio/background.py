@@ -1,4 +1,5 @@
 """Background removal with ISNet (light) or BiRefNet lite (heavy)."""
+
 import numpy as np
 from PIL import Image, ImageChops
 
@@ -33,7 +34,10 @@ def remove_background(
     mask = ImageChops.multiply(_mask(original.convert("RGB"), quality, net), original.getchannel("A"))
 
     original.putalpha(mask)
-    return original if background is None else flatten(original, background)
+    if background is not None:
+        return flatten(original, background)
+    # Multiplied by the transparency and back: a saved cutout would still hold the whole background otherwise.
+    return original.convert("RGBa").convert("RGBA")
 
 
 def _mask(image: Image.Image, quality: str, net) -> Image.Image:
