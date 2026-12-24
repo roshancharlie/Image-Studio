@@ -115,6 +115,19 @@ def test_load_accepts_every_input_type(tmp_path):
     path.unlink()  # fails on Windows if load() left the file open
 
 
+@pytest.mark.parametrize("brands, heic", [
+    (b"heic\0\0\0\0mif1heic", True), (b"mif1\0\0\0\0mif1heic", True), (b"mif1\0\0\0\0mif1avif", False),
+])
+def test_a_heic_photo_is_named_whatever_its_extension(tmp_path, brands, heic):
+    data = (8 + len(brands)).to_bytes(4) + b"ftyp" + brands + bytes(100)
+    (tmp_path / "IMG_1.jpg").write_bytes(data)
+    for source in (data, tmp_path / "IMG_1.jpg"):
+        with pytest.raises(OSError) as refused:
+            load(source)
+        assert ("HEIC" in str(refused.value)) == heic
+    assert "IMG_1.jpg" in str(refused.value)
+
+
 def test_load_applies_exif_rotation():
     exif = Image.Exif()
     exif[274] = 6  # camera held sideways

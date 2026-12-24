@@ -13,6 +13,11 @@ photo = ims.load("photo.jpg")
 photo = photo.resize((800, 600)).rotate(90, expand=True)
 ```
 
+HEIC photos, the usual iPhone format, cannot be opened: the error says so, also when the file has another extension.
+Save them as JPEG first, or `pip install pillow-heif` and call `pillow_heif.register_heif_opener()` before `ims.load`.
+That package's code is BSD-3-Clause, but its ready-made wheels are GPLv2. Do not use the older `pi-heif`: it is
+discontinued with a known security hole. We have not tried either one here.
+
 `ims.save(image, path, quality=85, max_bytes=None)`
 Writes the image in the format of the file extension. GPS, camera details and comments are removed. Colours are
 converted to sRGB. Transparent images get a white background when the format is JPEG.
