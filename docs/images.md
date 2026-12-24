@@ -40,7 +40,10 @@ ims.save("photo.jpg", "upload.jpg", max_bytes=200_000)
 - On 70 photos of 0.3 megapixels, every file fitted in 50 KB. In 20 KB, 10 were refused in WebP, 3 in JPEG and none in
   AVIF.
 - Size does not always grow with quality, so the result can be up to 2 quality steps below the best one that fits.
-- It encodes up to 8 times. For 12 megapixels that took 0.3 s in JPEG, 9 s in AVIF and 16 s in WebP on a laptop.
+  In JPEG it is typically 3 and sometimes over 10: the search uses a quicker way to encode that gives larger files.
+- It encodes up to 9 times. For 12 megapixels that took 0.6 s in JPEG, 9 s in AVIF and 16 s in WebP on a laptop.
+
+JPEG files are progressive: the same pixels in about 6% fewer bytes. For 12 megapixels that takes about 0.3 s.
 
 `ims.adjust(image, brightness=1, contrast=1, saturation=1, sharpness=1)`
 1 keeps a property as it is, 0 removes it, 2 doubles it.

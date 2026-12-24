@@ -17,7 +17,7 @@ def encode(image: ImageInput, format: str, quality: int = 85, max_bytes: int | N
     """Encode as "jpeg", "png", "webp", "avif"..., without GPS, camera details, comments or any other metadata.
 
     Colours are converted to sRGB. JPEG has no transparency, so transparent images get a white background.
-    With `max_bytes`, JPEG, WebP and AVIF get the highest quality up to `quality` that fits, or a ValueError. The
+    With `max_bytes`, JPEG, WebP and AVIF get about the highest quality up to `quality` that fits, or a ValueError. The
     picture is never resized.
     """
     format = "JPEG" if format.upper() == "JPG" else format.upper()
@@ -25,22 +25,24 @@ def encode(image: ImageInput, format: str, quality: int = 85, max_bytes: int | N
     if format == "JPEG":
         pixels = flatten(pixels)
 
-    def at(quality: int) -> bytes:
+    def at(quality: int, **options: bool) -> bytes:
         buffer = io.BytesIO()
-        pixels.save(buffer, format, quality=quality)
+        pixels.save(buffer, format, quality=quality, **options)
         return buffer.getvalue()
 
+    smaller = {"progressive": True} if format == "JPEG" else {}  # the same pixels in about 6% fewer bytes
+    if max_bytes is None:
+        return at(quality, **smaller)
     data = at(quality)
-    if max_bytes is None or len(data) <= max_bytes:
-        return data
-    if format not in ("JPEG", "WEBP", "AVIF"):  # Pillow silently ignores `quality` for most other formats
+    fits = len(data) <= max_bytes
+    if not fits and format not in ("JPEG", "WEBP", "AVIF"):  # Pillow silently ignores `quality` for most other formats
         raise ValueError(
             f"{format} takes {len(data)} bytes, over max_bytes={max_bytes}, and has no quality to lower: "
             "use JPEG, WebP or AVIF, or a smaller picture"
         )
     # Binary search. Size can dip a little as quality rises, so keep the bytes that fit instead of encoding again.
     lowest = min(_MIN_QUALITY, quality)
-    best, low, high = None, lowest, quality - 1
+    best, low, high = (data, quality + 1, quality) if fits else (None, lowest, quality - 1)
     while low <= high:
         middle = (low + high) // 2
         data = at(middle)
@@ -48,6 +50,10 @@ def encode(image: ImageInput, format: str, quality: int = 85, max_bytes: int | N
             best, low = data, middle + 1
         else:
             high = middle - 1
+    if smaller:  # only now, because it takes 5 times as long
+        data = at(max(lowest, low - 1), **smaller)
+        if len(data) <= max_bytes:
+            return data
     if best is None:  # every try was too large, so the last one was at the lowest quality
         raise ValueError(
             f"{format} still takes {len(data)} bytes at quality {lowest}, over max_bytes={max_bytes}: "

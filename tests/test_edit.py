@@ -91,10 +91,19 @@ def test_max_bytes_lowers_quality_until_the_file_fits(format):
     photo = ims.load(PHOTO)
     limit = len(ims.encode(photo, format, quality=40))
     data = ims.encode(photo, format, max_bytes=limit)
-    assert 0.95 * limit <= len(data) <= limit  # size is not quite steady: WebP is larger at 39 than at 40
+    lowest = 0.8 if format == "jpeg" else 0.95  # JPEG shrinks after the search; WebP is larger at 39 than at 40
+    assert lowest * limit <= len(data) <= limit
     assert Image.open(io.BytesIO(data)).size == photo.size
     assert ims.encode(photo, format, max_bytes=10**8) == ims.encode(photo, format)
     assert ims.encode(photo, format, quality=20, max_bytes=limit) == ims.encode(photo, format, quality=20)
+
+
+def test_jpeg_is_smaller_with_the_same_pixels():
+    photo, plain = ims.load(PHOTO), io.BytesIO()
+    photo.save(plain, "JPEG", quality=85)
+    data = ims.encode(photo, "jpeg")
+    assert len(data) < 0.99 * len(plain.getvalue())
+    assert (np.asarray(ims.load(data)) == np.asarray(ims.load(plain.getvalue()))).all()
 
 
 def test_max_bytes_that_cannot_be_reached_keeps_the_existing_file(tmp_path):
