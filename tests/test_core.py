@@ -232,7 +232,7 @@ def test_a_research_only_model_says_so_in_the_log_and_the_error(monkeypatch, tmp
     monkeypatch.setattr(models.urllib.request, "urlopen", urlopen)
     monkeypatch.setattr(models, "CACHE", tmp_path)
     monkeypatch.setattr(models, "_hugging_face_token", lambda: None)
-    with pytest.raises(PermissionError, match="licence of adaface is research only"):
+    with pytest.raises(PermissionError, match="licence of adaface is non-commercial research only"):
         models.fetch("adaface")
     assert "research only" in caplog.text
 

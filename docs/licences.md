@@ -20,7 +20,7 @@ The code is Apache 2.0. The models keep their own licences.
 | PP-OCRv6 small detection and recognition, and its character list | `read_text` | Apache 2.0 |
 | PP-OCRv6 medium detection and recognition | `read_text(quality="heavy")` | Apache 2.0 |
 | PP-OCRv5 Devanagari recognition, and its character list | `read_text(script="devanagari")` | Apache 2.0 |
-| AdaFace IR50 WebFace4M ([ONNX conversion](https://huggingface.co/roshanmlds/image-studio)) | `match_face` | none given; follow WebFace4M's terms (research only) |
+| [AdaFace](https://github.com/mk-minchul/AdaFace) IR50 WebFace4M ([our ONNX conversion](https://huggingface.co/roshanmlds/image-studio)) | `match_face` | [non-commercial research only](https://github.com/mk-minchul/AdaFace/blob/master/LICENSE) |
 | Youtu ReID baseline (OpenCV Zoo) | `same_person` | Apache 2.0 |
 | MI-GAN 512 Places2 pipeline | `erase` (light) | MIT |
 | RealPLKSR x2, x4 ([ONNX copy by darktable](https://huggingface.co/darktable-org/upscale-realplksr-onnx)) | `upscale` | MIT |
@@ -31,10 +31,11 @@ author [considers commercial use of the weights
 allowed](https://github.com/ZhengPeng7/BiRefNet#commercial-use-of-the-released-weights), and says that is not legal
 advice. Check this for your own case before selling a product built on either model.
 
-AdaFace's authors give no licence for its weights and ask users to follow the licence of the training data,
-WebFace4M, which allows non-commercial research only. Youtu ReID is labelled Apache 2.0 but was trained on Market-1501,
-DukeMTMC, CUHK03 and MSMT17, which are research sets; Duke withdrew DukeMTMC in 2019 over the consent of the people
-filmed. Check both before using these functions in a product.
+The AdaFace models (Kim, Jain and Liu, "AdaFace: Quality Adaptive Margin for Face Recognition", CVPR 2022) are free for
+non-commercial research. Commercial use needs a licence from Michigan State University (msut@msu.edu). The training
+data, WebFace4M, allows non-commercial research only as well. Our file is a conversion of theirs to ONNX. Youtu ReID is
+labelled Apache 2.0 but was trained on Market-1501, DukeMTMC, CUHK03 and MSMT17, which are research sets; Duke withdrew
+DukeMTMC in 2019 over the consent of the people filmed. Check both before using these functions in a product.
 
 LaMa's code is Apache 2.0. Whether that also covers its weights, which were trained on Places2 (a dataset for research
 and education), [has been asked but not answered](https://github.com/advimman/lama/issues/376). MI-GAN's authors

@@ -153,8 +153,9 @@ The tests need no network and no model files.
 The code is [Apache 2.0](LICENSE). Each model keeps its own licence; the full table is in
 [Model licences](docs/licences.md). **Check these before you use them in a product:**
 
-- **`match_face` is research only.** AdaFace's authors give no licence for its weights and ask users to follow the
-  licence of the training data, WebFace4M, which allows non-commercial research only.
+- **`match_face` is for non-commercial research only.** It uses [AdaFace](https://github.com/mk-minchul/AdaFace) by
+  Minchul Kim, Anil K. Jain and Xiaoming Liu, converted to ONNX by us. Commercial use needs a
+  [licence from Michigan State University](https://github.com/mk-minchul/AdaFace/blob/master/LICENSE).
 - `remove_background`, and `make_ad` when it cuts out a product: ISNet and BiRefNet were trained on data that includes
   sets licensed for non-commercial use only (DIS5K).
 - `same_person`: Youtu ReID is labelled Apache 2.0 but was trained on research sets, one of them withdrawn.

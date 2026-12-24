@@ -192,7 +192,7 @@ MODELS = {
         "url": "https://huggingface.co/roshanmlds/image-studio/resolve/"
         "acb4590c1818c7c76831081460de388ebcd8654c/adaface_ir50_webface4m.onnx",
         "sha256": "e7bdd024abf2e868d22a079cc75d753083ee8f829c7c452ed3823e7306a8bcba",
-        "licence": "research only (WebFace4M terms)",
+        "licence": "non-commercial research only",
     },
     "youtu-reid": {
         "url": f"{_OPENCV_ZOO}/person_reid_youtureid/person_reid_youtu_2021nov.onnx",
