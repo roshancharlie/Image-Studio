@@ -89,6 +89,16 @@ ims.count_crossings(tracks, (0, 400), (1280, 400), by_class=True)    # {"car": C
 An id counts under the label it had in most frames, the first seen in a tie. `track` never changes the label of an id:
 a car that is then seen as a truck gets a new id. Its crossing can then be missed, or counted once under each label.
 
+`ims.crossings(tracks, start, end) -> [Crossing(id, frame, entered)]`
+The same crossings one by one, in order of time. `frame` is the first frame, from 0, where the object was clearly past
+the line, so it comes late for one that stops on the line or is hidden there. `entered` is `False` for the other
+direction.
+
+```python
+for id, frame, entered in ims.crossings(tracks, (0, 400), (1280, 400)):
+    print(id, "in" if entered else "out", f"at {times[frame]:.1f} s")
+```
+
 Place the line where people are not hidden. On crowded videos, counts from `track` came out lower than counts from
 hand-made labels.
 

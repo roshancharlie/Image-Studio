@@ -3,7 +3,7 @@ from .annotate import annotate, draw, split, to_review
 from .background import remove_background
 from .blur import blur, blur_video
 from .classify import Scene, classify, scenes
-from .count import Crossings, count_crossings, in_zone, paths, time_in_zone
+from .count import Crossing, Crossings, count_crossings, crossings, in_zone, paths, time_in_zone
 from .detect import Detections, detect, detect_faces, detect_plates, segment
 from .edit import adjust, encode, save, watermark
 from .enhance import upscale
@@ -21,10 +21,10 @@ from .track import track
 from .video import read_video, write_video
 
 __all__ = [
-    "Crossings", "Detections", "Exposure", "Moderation", "Scene", "Speed", "Text", "adjust", "annotate", "area", "blur",
-    "blur_video", "calibrate", "check_folder", "classify", "count_crossings", "detect", "detect_faces", "detect_plates",
-    "draw", "encode", "erase", "exposure", "find", "find_duplicates", "in_zone", "load", "make_ad", "match_face",
-    "moderate", "paths", "read_coco", "read_text", "read_video", "read_yolo", "reframe", "remove_background",
-    "same_person", "save", "scenes", "segment", "sharpness", "speed", "split", "time_in_zone", "to_review", "track",
-    "upscale", "watermark", "write_coco", "write_video", "write_yolo",
+    "Crossing", "Crossings", "Detections", "Exposure", "Moderation", "Scene", "Speed", "Text", "adjust", "annotate",
+    "area", "blur", "blur_video", "calibrate", "check_folder", "classify", "count_crossings", "crossings", "detect",
+    "detect_faces", "detect_plates", "draw", "encode", "erase", "exposure", "find", "find_duplicates", "in_zone",
+    "load", "make_ad", "match_face", "moderate", "paths", "read_coco", "read_text", "read_video", "read_yolo",
+    "reframe", "remove_background", "same_person", "save", "scenes", "segment", "sharpness", "speed", "split",
+    "time_in_zone", "to_review", "track", "upscale", "watermark", "write_coco", "write_video", "write_yolo",
 ]

@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from image_studio.count import count_crossings, in_zone, paths, time_in_zone
+from image_studio.count import count_crossings, crossings, in_zone, paths, time_in_zone
 from image_studio.detect import Detections
 
 LINE = (0, 100), (200, 100)  # drawn from left to right, so down is entering
@@ -53,6 +53,15 @@ def test_crossings_of_several_objects_and_a_swapped_line():
     assert count_crossings(tracks[:1] + [frame((1, 50, 125))], *reversed(LINE)) == (0, 1)
 
 
+def test_crossings_list_the_id_frame_and_direction():
+    tracks = [
+        frame((1, 50, 80), (2, 90, 130)), frame((1, 50, 102)), frame(),  # 1 is on the line, then missed
+        frame((2, 90, 70)), frame((1, 50, 120)), frame((1, 50, 80)),
+    ]
+
+    assert crossings(iter(tracks), *LINE) == [(2, 3, False), (1, 4, True), (1, 5, False)]
+
+
 def test_crossings_by_class():
     tracks = [
         frame((1, 50, 80), (2, 90, 130), (3, 20, 20), labels=["car", "bus", "dog"]),
@@ -97,13 +106,14 @@ def test_time_in_zone(points, seconds):
 def test_nothing_found():
     for tracks in ([], [frame(), frame()]):
         assert paths(tracks) == {} == time_in_zone(tracks, SQUARE, range(len(tracks)))
+        assert crossings(tracks, *LINE) == []
         assert count_crossings(tracks, *LINE) == (0, 0)
         assert count_crossings(tracks, *LINE, by_class=True) == {}
 
 
 def test_mistakes_are_explained():
     untracked = [Detections(np.empty((0, 4)), np.empty(0), [])]
-    for call in (paths, lambda t: count_crossings(t, *LINE),
+    for call in (paths, lambda t: crossings(t, *LINE), lambda t: count_crossings(t, *LINE),
                  lambda t: count_crossings(t, *LINE, by_class=True), lambda t: in_zone(t, SQUARE)):
         with pytest.raises(ValueError, match="track"):
             call(untracked)

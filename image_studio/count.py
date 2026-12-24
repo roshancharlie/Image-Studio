@@ -20,22 +20,25 @@ class Crossings(NamedTuple):
     exited: int
 
 
+class Crossing(NamedTuple):
+    id: int
+    frame: int
+    entered: bool
+
+
 def paths(tracks: Iterable[Detections]) -> dict[int, tuple[np.ndarray, np.ndarray]]:
     """Return {id: (frames, points)}: the frame numbers, from 0, where the object was seen, and its (x, y) in each."""
     return {number: (frames, ground_points(boxes)) for number, (frames, boxes) in boxes_by_id(tracks).items()}
 
 
-def count_crossings(
-    tracks: Iterable[Detections], start: Sequence[float], end: Sequence[float], by_class: bool = False
-) -> Crossings | dict[str, Crossings]:
-    """Count how often objects cross the line from `start` to `end`, both (x, y) in pixels.
+def crossings(tracks: Iterable[Detections], start: Sequence[float], end: Sequence[float]) -> list[Crossing]:
+    """List each time an object crossed the line from `start` to `end`, both (x, y) in pixels, in order of time.
 
     Looking from `start` to `end`, going from left to right is entering: downwards, for a line drawn from left to right.
     Swap the points to swap the directions. An object counts once it was clearly on both sides (a tenth of its height),
     so one that stands on the line is not counted again and again. Walking around the end of the line does not count.
 
-    `by_class=True` returns {label: Crossings} instead, without the classes that never crossed. An object's class is the
-    label its id had in most frames.
+    `frame` is the first frame, from 0, where the object was clearly past the line.
     """
     start, end = _points([start, end], "The line")
     along = end - start
@@ -43,13 +46,8 @@ def count_crossings(
     if not length:
         raise ValueError("The line needs two different points")
 
-    if by_class:
-        tracks = list(tracks)  # read twice below, and it may be a generator
-    seen = boxes_by_id(tracks)  # first, so that missing ids are explained
-    labels = _main_labels(tracks) if by_class else {}
-
-    counts = {}  # {label: [entered, exited]}, all under None without by_class
-    for number, (_, boxes) in seen.items():
+    found = []
+    for number, (frames, boxes) in boxes_by_id(tracks).items():
         offset = ground_points(boxes) - start
         side = (along[0] * offset[:, 1] - along[1] * offset[:, 0]) / length  # pixels to the right of the line
         position = offset @ along / length**2  # 0 at the start of the line, 1 at its end
@@ -64,8 +62,27 @@ def count_crossings(
                 continue
             right = bool(side[i] > 0)
             if settled is not None and right != settled and on_line:
-                counts.setdefault(labels.get(number), [0, 0])[0 if right else 1] += 1
+                found.append(Crossing(number, int(frames[i]), right))
             settled = right
+    return sorted(found, key=lambda crossing: crossing.frame)
+
+
+def count_crossings(
+    tracks: Iterable[Detections], start: Sequence[float], end: Sequence[float], by_class: bool = False
+) -> Crossings | dict[str, Crossings]:
+    """Count how often objects cross the line from `start` to `end`, by the rules of `crossings`.
+
+    `by_class=True` returns {label: Crossings} instead, without the classes that never crossed. An object's class is the
+    label its id had in most frames.
+    """
+    if by_class:
+        tracks = list(tracks)  # read twice below, and it may be a generator
+    found = crossings(tracks, start, end)  # first, so that missing ids are explained
+    labels = _main_labels(tracks) if by_class else {}
+
+    counts = {}  # {label: [entered, exited]}, all under None without by_class
+    for number, _, entered in found:
+        counts.setdefault(labels.get(number), [0, 0])[0 if entered else 1] += 1
     if by_class:
         return {label: Crossings(*both) for label, both in counts.items()}
     return Crossings(*counts.get(None, (0, 0)))
