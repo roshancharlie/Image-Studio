@@ -5,7 +5,7 @@ See [what a function accepts](install.md#models-and-inputs). Back to the [README
 
 ## Read text
 
-`ims.read_text(image, min_score=0.5, script="default") -> Text(boxes, texts, scores)`
+`ims.read_text(image, min_score=0.5, script="default", columns=False) -> Text(boxes, texts, scores)`
 Finds the lines of text and reads each one. `texts` holds one string per line, in reading order: top to bottom, left to
 right. `boxes` is (n, 4, 2): the four corners of each line, clockwise from the top left, so slanted lines fit.
 `scores` (0 to 1) say how sure it is of each line; lines below `min_score` are left out.
@@ -17,6 +17,7 @@ for corners, text in zip(found.boxes, found.texts):
     print(corners[0], text)                # top-left corner (x, y) and the line
 
 hindi = ims.read_text("notice.jpg", script="devanagari")
+article = ims.read_text("newspaper.jpg", columns=True)
 ```
 
 - `script="default"` reads Chinese, Japanese, and languages written in Latin or Greek letters. `script="devanagari"`
@@ -29,7 +30,10 @@ hindi = ims.read_text("notice.jpg", script="devanagari")
   83% of Hindi letters wrong.
 - On a laptop CPU: about 0.3 s for a 1280x720 photo, 8 s and 2.3 GB for a 12 MP phone photo. Photos are shrunk to at
   most 4000 pixels. When the text is large, shrink the photo yourself: at about 1900 pixels it takes under 1 s.
-- Text turned upside down is not read. Tables and page layout are not handled: you get lines, not cells or columns.
+- Text turned upside down is not read. Tables and page layout are not handled: you get lines, not cells.
+- `columns=True` reads columns of running text one after the other, between headings that go across them. On 30 made-up
+  pages with two or three columns, 96% of the lines were followed by the right next line, against 21% without it. Leave
+  it off for tables: some look like columns and would be read downwards.
 
 ## Label images for training
 

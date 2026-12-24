@@ -64,6 +64,35 @@ def test_read_text_returns_lines_in_reading_order(models):
     assert first.max(axis=0).tolist() == pytest.approx([312, 82], abs=1)
 
 
+@pytest.mark.parametrize("tilt", [0, 0.03])
+def test_columns_are_read_one_after_the_other(tilt):
+    def lines(left, top, *widths):
+        return [(left, top + 30 * i, left + width, top + 30 * i + 20) for i, width in enumerate(widths)]
+    page = [
+        *lines(0, 0, 900),  # a heading across both columns
+        *lines(0, 60, 390, 400, 395, 380, 400, 120), *lines(450, 70, 400, 380, 400, 390),
+        *lines(0, 270, 850),
+        *lines(0, 330, 400, 390), *lines(450, 330, 380),
+    ]
+    corners = np.array(page, float)[:, [0, 1, 2, 1, 2, 3, 0, 3]].reshape(-1, 4, 2)
+    corners = corners @ np.array([[np.cos(tilt), np.sin(tilt)], [-np.sin(tilt), np.cos(tilt)]])
+    mixed = ocr._reading_order(corners)
+    assert mixed != sorted(mixed)
+    assert [mixed[i] for i in ocr._column_order(corners[mixed])] == list(range(len(page)))
+
+
+def test_receipts_keep_their_rows_with_columns():
+    rows = [(x, 30 * i, x + width, 30 * i + 20) for i in range(8) for x, width in ((0, 200 + 25 * i), (500, 60))]
+    corners = np.array(rows, float)[:, [0, 1, 2, 1, 2, 3, 0, 3]].reshape(-1, 4, 2)
+    assert ocr._column_order(corners) == list(range(len(rows)))
+
+
+def test_read_text_with_columns_and_nothing_to_read(monkeypatch):
+    monkeypatch.setattr(ocr, "_find_lines", lambda photo: np.zeros((0, 4, 2)))
+    monkeypatch.setattr(ocr, "_recognize", lambda lines, *names: ([], np.zeros(0)))
+    assert ims.read_text(Image.new("RGB", (64, 64)), columns=True).texts == []
+
+
 def test_read_text_drops_unsure_lines(models):
     models["value"] = 0.4
     found = ims.read_text(Image.new("RGB", (640, 320)))

@@ -26,19 +26,25 @@ _SCRIPTS = {
 
 @dataclass
 class Text:
-    """Item i of each field describes line i, in reading order: top to bottom, left to right."""
+    """Item i of each field describes line i, in reading order: top to bottom, left to right, or by column."""
     boxes: np.ndarray  # (n, 4, 2): corners (x, y) clockwise from the top left, in pixels of the upright image
     texts: list[str]
     scores: np.ndarray  # (n,): 0 to 1, how sure the recognizer is of the line
 
 
-def read_text(image: ImageInput, min_score: float = 0.5, script: str = "default") -> Text:
+def read_text(
+    image: ImageInput, min_score: float = 0.5, script: str = "default", columns: bool = False
+) -> Text:
     """Read printed text. "default" reads Chinese, Japanese, and languages in Latin or Greek letters.
-    "devanagari" reads Hindi, Marathi, Nepali and Sanskrit, and English words among them."""
+    "devanagari" reads Hindi, Marathi, Nepali and Sanskrit, and English words among them.
+
+    `columns=True` reads columns of running text one after the other. Not for tables: some look the same."""
     if script not in _SCRIPTS:
         raise ValueError(f"script must be one of {list(_SCRIPTS)}, not {script!r}")
     photo = flatten(to_rgb(load(image)))
     boxes = _find_lines(photo)
+    if columns and len(boxes):
+        boxes = boxes[_column_order(boxes)]
     texts, scores = _recognize([_crop(photo, box) for box in boxes], *_SCRIPTS[script])
     keep = [i for i in range(len(boxes)) if scores[i] >= min_score and texts[i].strip()]
     return Text(boxes[keep].reshape(-1, 4, 2), [texts[i] for i in keep], scores[keep])
@@ -142,6 +148,46 @@ def _reading_order(boxes: np.ndarray) -> list[int]:
             order[j - 1], order[j] = order[j], order[j - 1]
             j -= 1
     return order
+
+
+def _column_order(boxes: np.ndarray) -> list[int]:
+    """The order of lines that `_reading_order` has sorted, on a page with columns."""
+    across = boxes[:, 1] - boxes[:, 0]
+    tilt = np.median(np.arctan2(across[:, 1], across[:, 0]))
+    level = boxes @ np.array([[np.cos(tilt), -np.sin(tilt)], [np.sin(tilt), np.cos(tilt)]])
+    return _by_column(list(range(len(boxes))), np.hstack([level.min(axis=1), level.max(axis=1)]))
+
+
+def _by_column(order: list[int], boxes: np.ndarray) -> list[int]:
+    """Put columns of running text one after the other, between the lines that go across them."""
+    left, top, right, bottom = boxes[order].T
+    slack = np.median(bottom - top) / 2  # boxes are a little larger than their text
+    best, sides = 0, ()
+    for x in np.unique(left):
+        before, after = right <= x + slack, left >= x - slack
+        count = before.sum() + after.sum()
+        if count > best and _running_text(boxes[order][before]) and _running_text(boxes[order][after]):
+            best, sides = count, (before, after)
+    if not sides:
+        return order
+    middle, order = (top + bottom) / 2, np.array(order)
+    result, start = [], -np.inf
+    for end in [*np.unique(middle[~(sides[0] | sides[1])]), np.inf]:
+        for side in sides:
+            part = order[side & (middle > start) & (middle < end)].tolist()
+            result += _by_column(part, boxes) if part else []
+        result += order[middle == end].tolist()
+        start = end
+    return result
+
+
+def _running_text(boxes: np.ndarray) -> bool:
+    """Whether most lines are long and about equally long. Those of most tables, forms and receipts are not."""
+    if len(boxes) < 4:
+        return False
+    widths, heights = (boxes[:, 2:] - boxes[:, :2]).T
+    usual = np.median(widths)
+    return usual > 8 * np.median(heights) and np.mean(abs(widths / usual - 1) < 0.2) > 0.6
 
 
 def _crop(photo: Image.Image, box: np.ndarray) -> Image.Image:
