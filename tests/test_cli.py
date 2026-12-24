@@ -75,6 +75,7 @@ def test_transparent_results_are_saved_as_png(photos, monkeypatch):
     (("remove-background", "in/a.jpg", "x.jpg"), "transparency"),
     (("upscale", "x.png", "x.jpg"), "does not exist"),
     (("reframe", "in", "out"), "not a video"),
+    (("blur", "in/a.jpg", "x.mp4", "--faces"), "extension"),
     (("blur", "in", "out", "--faces", "--sliced"), "needs --objects"),
     (("blur", "in", "out", "--find", "glove", "--sliced"), "needs --objects"),
     (("check", "in/a.jpg"), "not a folder"),
@@ -154,3 +155,78 @@ def test_an_unreadable_name_stops_before_the_first_photo(photos, monkeypatch, ca
     assert run(photos, "blur", "in", "out", "--find", "helmet,xyz") == 1
     shown = capsys.readouterr()
     assert shown.err.count("cannot read") == 1 and "FAILED" not in shown.err and not (photos / "out").exists()
+
+
+@pytest.fixture
+def clip(tmp_path):
+    """2 seconds of white 64x48 video at 10 frames a second, with a tone."""
+    av = pytest.importorskip("av")
+    with av.open(str(tmp_path / "in.mp4"), "w") as container:
+        video = container.add_stream("libx264", rate=10)
+        codec = video.codec_context
+        codec.width, codec.height, codec.pix_fmt = 64, 48, "yuv420p"
+        audio = container.add_stream("aac", rate=48_000, layout="mono")
+        for _ in range(20):
+            frame = av.VideoFrame.from_image(Image.new("RGB", (64, 48), "white"))
+            container.mux(video.encode(frame))
+        tone = (np.sin(np.arange(96_000) / 8) / 4).astype(np.float32)
+        for start in range(0, 96_000, 1024):
+            frame = av.AudioFrame.from_ndarray(tone[None, start:start + 1024], "fltp", "mono")
+            frame.sample_rate, frame.pts = 48_000, start
+            container.mux(audio.encode(frame))
+        container.mux(video.encode())
+        container.mux(audio.encode())
+    return tmp_path / "in.mp4"
+
+
+def faces_in(monkeypatch, frames, fail_at=None):
+    """A stand-in that finds a face only in these frames, and returns the scores it was asked for."""
+    asked = []
+
+    def detect_faces(photo, min_score=0.6):
+        if len(asked) == fail_at:
+            raise ValueError("the model broke")
+        boxes = np.array([[16, 16, 48, 32]], float)[:int(len(asked) in frames)]
+        asked.append(min_score)
+        return ims.Detections(boxes, np.ones(len(boxes)), ["face"] * len(boxes))
+
+    monkeypatch.setattr(cli, "detect_faces", detect_faces)
+    return asked
+
+
+def test_a_video_hides_a_face_also_in_the_frames_around(clip, monkeypatch, capsys):
+    asked, before, out = faces_in(monkeypatch, {10}), clip.read_bytes(), clip.parent / "new" / "safe.mp4"
+    assert cli.main(["blur", str(clip), str(out), "--faces", "--style", "solid"]) == 0
+    result = list(ims.read_video(out))
+    assert [time for time, _ in result] == pytest.approx([time for time, _ in ims.read_video(clip)], abs=1e-4)
+    assert [i for i, (_, image) in enumerate(result) if image.getpixel((32, 24))[0] < 60] == list(range(5, 16))
+    assert asked == [0.3] * 20 and clip.read_bytes() == before
+    with ims.video._open(out) as container:
+        assert container.streams.audio
+    shown = capsys.readouterr().out
+    assert "in 1 of 20 frames" in shown and "stays visible" in shown
+
+
+def test_a_video_with_nothing_found_is_said_plainly(clip, monkeypatch, capsys):
+    faces_in(monkeypatch, set())
+    assert cli.main(["blur", str(clip), str(clip.parent / "safe.mkv"), "--faces"]) == 0
+    assert "NOTHING was found in any of 20 frames" in capsys.readouterr().out
+
+
+def test_a_video_result_is_replaced_only_when_asked_and_never_by_half_of_one(clip, monkeypatch, capsys):
+    out = clip.parent / "safe.mp4"
+    out.write_bytes(b"mine")
+    faces_in(monkeypatch, {0}, fail_at=7)
+    assert cli.main(["blur", str(clip), str(out), "--faces"]) == 0 and "skipped" in capsys.readouterr().out
+    assert cli.main(["blur", str(clip), str(out), "--faces", "--overwrite"]) == 1
+    assert "the model broke" in capsys.readouterr().err
+    assert out.read_bytes() == b"mine" and sorted(p.name for p in clip.parent.iterdir()) == ["in.mp4", "safe.mp4"]
+
+
+@pytest.mark.parametrize("output, message", [
+    ("in.mp4", "would be replaced"), ("safe.png", "must end in"), (".", "file name")])
+def test_a_wrong_video_output_stops_before_the_video_is_searched(clip, monkeypatch, capsys, output, message):
+    asked, before = faces_in(monkeypatch, {0}), clip.read_bytes()
+    assert cli.main(["blur", str(clip), str(clip.parent / output), "--faces", "--overwrite"]) == 1
+    assert message in capsys.readouterr().err and not asked
+    assert clip.read_bytes() == before and list(clip.parent.iterdir()) == [clip]

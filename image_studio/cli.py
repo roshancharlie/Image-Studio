@@ -1,4 +1,4 @@
-"""The `image-studio` command: the most used functions for one photo or a whole folder, without writing Python."""
+"""The `image-studio` command: the most used functions for a photo, folder or video, without writing Python."""
 import argparse
 import sys
 from collections.abc import Callable
@@ -8,7 +8,7 @@ import numpy as np
 from PIL import Image, ImageColor
 
 from .background import remove_background
-from .blur import blur
+from .blur import blur, blur_video
 from .detect import _CLASSES, detect, detect_faces, detect_plates, segment
 from .edit import save
 from .enhance import upscale
@@ -20,6 +20,8 @@ from .reframe import reframe
 from .video import write_video
 
 _KEPT = {".jpg", ".jpeg", ".png", ".webp", ".avif"}  # other formats, such as BMP and TIFF, are saved as PNG
+# Files that `blur` reads as a video.
+_VIDEOS = {".mp4", ".mov", ".mkv", ".m4v", ".avi", ".webm", ".3gp", ".mts", ".wmv", ".mpg"}
 
 
 def main(arguments: list[str] | None = None) -> int:
@@ -45,7 +47,8 @@ def _parser() -> argparse.ArgumentParser:
         added.set_defaults(run=run)
         return added
 
-    hide = command("blur", _blur, "Hide faces, number plates or objects. It misses some: check the results.")
+    about = "Hide faces, number plates or objects. What it never finds stays visible: check the result."
+    hide = command("blur", _blur, about, "a photo, a folder with photos (videos in it are left out), or a video")
     hide.add_argument("--faces", action="store_true")
     hide.add_argument("--plates", action="store_true", help="number plates")
     hide.add_argument("--objects", type=_names, default=[], help="such as person,car (the 80 COCO classes)")
@@ -113,15 +116,46 @@ def _blur(options) -> int:
     for name in options.find:
         _pieces(name)  # a name that cannot be read stops the run once, not at every photo
 
-    def edit(photo):
-        found = [detect_faces(photo).boxes] if options.faces else []
+    def boxes(photo, **faces):
+        found = [detect_faces(photo, **faces).boxes] if options.faces else []
         found += [detect_plates(photo).boxes] if options.plates else []
         found += [detect(photo, options.objects, sliced=options.sliced).boxes] if options.objects else []
         found += [find(photo, options.find).boxes] if options.find else []
-        boxes = np.concatenate(found)
-        return blur(photo, boxes, options.style), f"{len(boxes)} hidden"
+        return np.concatenate(found)
 
+    def edit(photo):
+        found = boxes(photo)
+        return blur(photo, found, options.style), f"{len(found)} hidden"
+
+    if options.input.is_file() and options.input.suffix.lower() in _VIDEOS:
+        # A lower score than for photos: what the 5 frames of `blur_video` were measured with.
+        return _blur_video(options, lambda image: boxes(image, min_score=0.3))
     return _each(options, edit)
+
+
+def _blur_video(options, boxes: Callable[[Image.Image], np.ndarray]) -> int:
+    if options.output.resolve() == options.input.resolve():
+        raise ValueError(f"the original {options.input} would be replaced by its result; choose another output")
+    if options.output.is_dir():
+        raise ValueError(f"{options.output} must be a file name such as result.mp4, because {options.input} is a file")
+    if options.output.exists() and not options.overwrite:
+        print(f"{options.output}: skipped, it exists already")
+        return 0
+    hits = []  # for each frame, whether anything was found in it
+
+    def look(image):
+        found = boxes(image)
+        hits.append(len(found) > 0)
+        return found
+
+    options.output.parent.mkdir(parents=True, exist_ok=True)
+    write_video(options.output, blur_video(options.input, look, options.style), sound=options.input)
+    if any(hits):
+        print(f"{options.output}: found something to hide in {sum(hits)} of {len(hits)} frames")
+    else:
+        print(f"{options.output}: saved, but NOTHING was found in any of {len(hits)} frames, so nothing is hidden")
+    print("Watch the video: what is never found, such as a small or turned face, stays visible.")
+    return 0
 
 
 def _remove_background(options) -> int:

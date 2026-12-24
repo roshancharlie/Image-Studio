@@ -96,19 +96,20 @@ ims.time_in_zone(tracks, zone, times)      # {1: 4.2, 3: 0.8}
 
 ## Hide faces in a video
 
-A detector misses a face in some frames, and the face then flashes through. So hide the faces found in the 5 frames
-before and after each frame too. Needs `pip install ".[cpu,video]"`.
+```
+image-studio blur in.mp4 safe.mp4 --faces
+```
+
+`ims.blur_video(path, find, style="blur")`
+Yields `(seconds, image)` with hidden what `find(image)` gives boxes for, for `write_video`. A detector misses a face in
+some frames, and the face then flashes through. So each frame also hides what was found in the 5 frames before and after
+it. Needs `pip install ".[cpu,video]"`.
 
 ```python
-import numpy as np
+def faces(image):
+    return ims.detect_faces(image, min_score=0.3).boxes
 
-faces = [ims.detect_faces(image, min_score=0.3).boxes for _, image in ims.read_video("in.mp4")]
-
-def hidden():
-    for i, (seconds, image) in enumerate(ims.read_video("in.mp4")):
-        yield seconds, ims.blur(image, np.concatenate(faces[max(i - 5, 0):i + 6]))
-
-ims.write_video("safe.mp4", hidden(), sound="in.mp4")
+ims.write_video("safe.mp4", ims.blur_video("in.mp4", faces), sound="in.mp4")
 ```
 
 How often a face was still covered (at least 90% of its box) after we removed it from some frames in a row, on 6 phone
@@ -119,8 +120,10 @@ videos at 30 frames a second that were not used to choose the 5:
 | Faces covered | 100% | 96% | 71% | 38% |
 
 - **Watch the result before you publish it.** A face that is never found, such as a small or turned one, stays visible.
-- More of the picture is hidden: 5.9% instead of 1.6%. Things that look like a face to the detector are hidden too.
-- The video is read twice. 10 seconds of 480x640 took under a minute on a laptop.
+- More of the picture is hidden: 5.9% instead of 1.6%. Things that look like a face to the detector are hidden too,
+  now and then as a blurred patch up to a third of the picture, such as on bare ground.
+- The video is read twice. 10 seconds of 480x640 took under a minute on a laptop, and a
+  minute of 1080x1920 about 12 minutes (faces only, on the processor).
 
 ## Make a wide video vertical
 

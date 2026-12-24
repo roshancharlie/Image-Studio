@@ -1,10 +1,15 @@
-"""Hide parts of an image."""
+"""Hide parts of an image or a video."""
+from collections.abc import Callable, Iterator
+from os import PathLike
+
 import numpy as np
 from PIL import Image
 
 from .image import ImageInput, load, to_rgb
 from .inpaint import _grow
+from .video import read_video
 
+_AROUND = 5  # frames before and after whose boxes a frame also hides: a detector misses faces in some frames
 _STYLES = {"blur": Image.Resampling.BICUBIC, "pixelate": Image.Resampling.NEAREST, "solid": None}
 
 
@@ -43,3 +48,16 @@ def blur(
         )
         result.paste(few.resize(size, _STYLES[style]), (left, top), only)
     return result
+
+
+def blur_video(
+    path: str | PathLike, find: Callable[[Image.Image], np.ndarray], style: str = "blur"
+) -> Iterator[tuple[float, Image.Image]]:
+    """Yield (seconds, image) of the video with hidden what `find(image)` gives boxes for, for `write_video`.
+
+    Each frame also hides what was found in the 5 frames before and after it. What is never found stays visible, so
+    watch the result. Reads the file twice and keeps only the boxes in between.
+    """
+    found = [find(image) for _, image in read_video(path)]
+    for number, (seconds, image) in enumerate(read_video(path)):
+        yield seconds, blur(image, np.concatenate(found[max(number - _AROUND, 0):number + _AROUND + 1]), style)

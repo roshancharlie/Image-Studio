@@ -68,13 +68,13 @@ SHA-256, and work offline after that. Only `match_face` needs a free
 | Moderate sexual content | `moderate` | [Moderate](docs/detection.md#moderate-sexual-content) |
 | Classify images and scenes | `classify`, `scenes` | [Classify images](docs/detection.md#classify-images) |
 | Read text | `read_text` | [Read text](docs/text-and-labels.md#read-text) |
-| Hide faces in a video | `detect_faces`, `blur` | [Example](docs/video.md#hide-faces-in-a-video) |
+| Hide faces in a video | `blur_video`, `image-studio blur` | [Video](docs/video.md#hide-faces-in-a-video) |
 | Make a wide video vertical | `reframe`, `write_video` | [Reframe](docs/video.md#make-a-wide-video-vertical) |
 | Read and track video | `read_video`, `track` | [Video](docs/video.md#read-video-track-count) |
 | Count and time objects | `paths`, `count_crossings`, `in_zone`, `time_in_zone` | [Video](docs/video.md#read-video-track-count) |
 | Measure speed and area | `calibrate`, `speed`, `area` | [Speed and area](docs/video.md#measure-speed-and-area) |
 | Label images | `annotate`, `to_review`, `draw`, `split` | [Labels](docs/text-and-labels.md#label-images-for-training) |
-| Edit a folder of photos without Python | `image-studio` command | [Command line](docs/command-line.md) |
+| Edit photos or a video without Python | `image-studio` command | [Command line](docs/command-line.md) |
 | COCO and YOLO files | `write_coco`, `read_coco`, `write_yolo`, `read_yolo` | [Labels](docs/text-and-labels.md#label-images-for-training) |
 
 ## Examples
