@@ -82,6 +82,11 @@ ims.watermark("photo.jpg", logo="logo.png", position="top-left", size=0.2).save(
 Only `save` and `encode` promise a file without metadata. `load(...).save(...)` is plain Pillow and can keep some.
 16-bit images become 8-bit, and only the first frame of an animation is used.
 
+Very large pictures: `load` refuses more than 178,956,970 pixels before it reads them, with
+`PIL.Image.DecompressionBombError` (not an `OSError`). That also refuses 200-megapixel phone photos. Above half that
+many, Pillow only warns: a 100-megapixel photo opens, and took 770 MB of memory to load. These are Pillow's limits;
+`PIL.Image.MAX_IMAGE_PIXELS` sets them. For uploads, [safe_upload.py](../examples/safe_upload.py) has a stricter one.
+
 ## Remove a background
 
 `ims.remove_background(image, background=None, quality="light", device="auto", half=False)`

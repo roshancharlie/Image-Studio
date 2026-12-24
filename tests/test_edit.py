@@ -6,7 +6,7 @@ import pytest
 from PIL import Image, ImageCms
 
 import image_studio as ims
-from image_studio.image import to_rgb
+from image_studio.image import to_rgb, upright_size
 
 PHOTO = Path(__file__).with_name("demo.jpg")
 
@@ -181,3 +181,18 @@ def test_trim_tolerance():
     pale.paste((240, 240, 240), (10, 10, 40, 40))
     assert ims.trim(pale).size == (80, 60)
     assert ims.trim(pale, tolerance=5).size == (30, 30)
+
+
+def test_huge_pictures_are_refused_from_the_header_and_large_ones_are_not(tmp_path):
+    def header_only(width, height):  # a small JPEG that says it is larger
+        Image.new("RGB", (16, 16)).save(tmp_path / "a.jpg")
+        data = bytearray((tmp_path / "a.jpg").read_bytes())
+        start = data.index(b"\xff\xc0") + 5
+        data[start:start + 4] = height.to_bytes(2) + width.to_bytes(2)
+        (tmp_path / "a.jpg").write_bytes(data)
+        return tmp_path / "a.jpg"
+
+    with pytest.raises(Image.DecompressionBombError):
+        ims.load(header_only(30_000, 30_000))
+    for size in ((15_754, 1382), (12_000, 7000)):  # a wide panorama and an 84-megapixel photo
+        assert upright_size(header_only(*size)) == size
