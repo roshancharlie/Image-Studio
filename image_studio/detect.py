@@ -6,7 +6,7 @@ import numpy as np
 from PIL import Image, ImageOps
 
 from .enhance import _starts
-from .image import ImageInput, flatten, load, to_rgb
+from .image import ImageInput, load_rgb
 from .models import run, session, sigmoid
 
 _MODELS = {"light": "rf-detr-nano", "heavy": "rf-detr-large"}
@@ -44,7 +44,7 @@ def detect(
     if quality not in _MODELS:
         raise ValueError(f"quality must be one of {list(_MODELS)}, not {quality!r}")
     if sliced:
-        return _in_slices(flatten(to_rgb(load(image))), _MODELS[quality], classes, min_score)
+        return _in_slices(load_rgb(image), _MODELS[quality], classes, min_score)
     return _objects(image, _MODELS[quality], classes, min_score)
 
 
@@ -90,7 +90,7 @@ def _objects(image: ImageInput, model: str, classes: str | Sequence[str] | None,
     if unknown := wanted - known:
         raise ValueError(f"unknown classes {sorted(unknown)}. Known: {', '.join(sorted(known))}")
 
-    photo = flatten(to_rgb(load(image)))
+    photo = load_rgb(image)
     boxes, logits, *outlines = (output[0] for output in run(session(model), photo))
     scores = sigmoid(logits.max(axis=1))
     labels = [_CLASSES[number] if number < len(_CLASSES) else "" for number in logits.argmax(axis=1)]
@@ -105,13 +105,13 @@ def _objects(image: ImageInput, model: str, classes: str | Sequence[str] | None,
 
 def detect_faces(image: ImageInput, min_score: float = 0.6) -> Detections:
     """Find faces from about 10 pixels wide. It says where a face is, never whose it is."""
-    boxes, scores, _ = _faces(flatten(to_rgb(load(image))), min_score)
+    boxes, scores, _ = _faces(load_rgb(image), min_score)
     return Detections(boxes, scores, ["face"] * len(scores))
 
 
 def detect_plates(image: ImageInput, min_score: float = 0.3) -> Detections:
     """Find the number plates of vehicles. It says where a plate is, not what it says, and it does miss plates."""
-    photo = flatten(to_rgb(load(image)))
+    photo = load_rgb(image)
     scores, boxes = (output[0] for output in run(session("plates"), photo, normalize=((0, 0, 0), (1, 1, 1))))
     sure = scores[:, 0] >= min_score
     boxes, scores = _corners(boxes[sure], photo), scores[sure, 0]

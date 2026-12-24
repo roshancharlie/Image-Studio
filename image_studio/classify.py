@@ -9,7 +9,7 @@ from functools import lru_cache
 import numpy as np
 from PIL import Image, ImageOps
 
-from .image import ImageInput, flatten, load, to_rgb
+from .image import ImageInput, load_rgb
 from .models import CLIP, fetch, run, session, softmax
 from .video import shots
 
@@ -20,7 +20,7 @@ _SCALE = {"light": 100.0, "heavy": 112.67}
 def classify(image: ImageInput, labels: Sequence[str], quality: str = "light") -> dict[str, float]:
     """How well each label fits the image, best first. Scores add up to 1: the labels compete with each other."""
     texts = _label_features(labels, quality)
-    scores = softmax(_SCALE[quality] * texts @ _image_features(flatten(to_rgb(load(image))), quality))
+    scores = softmax(_SCALE[quality] * texts @ _image_features(load_rgb(image), quality))
     return dict(sorted(zip(labels, scores.tolist()), key=lambda pair: -pair[1]))
 
 
@@ -49,7 +49,7 @@ def scenes(
 
     # Frames from `read_video` are already upright RGB: converting each one again would double the time.
     ready = (
-        (seconds, image if isinstance(image, Image.Image) and image.mode == "RGB" else flatten(to_rgb(load(image))))
+        (seconds, image if isinstance(image, Image.Image) and image.mode == "RGB" else load_rgb(image))
         for seconds, image in frames
     )
     for seconds, frame, first in shots(ready):

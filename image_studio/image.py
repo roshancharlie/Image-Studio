@@ -89,6 +89,11 @@ def flatten(image: Image.Image, background: str | tuple = "white") -> Image.Imag
     return result
 
 
+def load_rgb(image: ImageInput) -> Image.Image:
+    """`load`, as plain RGB for a model: see-through parts become white."""
+    return flatten(to_rgb(load(image)))
+
+
 def regions(mask: np.ndarray) -> list[np.ndarray]:
     """The pixels of each group of touching True pixels (diagonals count), as the two ends of each row of it."""
     edges = np.diff(np.pad(mask, ((0, 0), (1, 1))).astype(np.int8), axis=1)

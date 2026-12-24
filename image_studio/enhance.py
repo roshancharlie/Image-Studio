@@ -2,7 +2,7 @@
 import numpy as np
 from PIL import Image
 
-from .image import ImageInput, flatten, load, to_rgb
+from .image import ImageInput, load_rgb
 from .models import session
 
 _MODELS = {2: ("plksr-x2", 512), 4: ("plksr-x4", 256)}  # scale: the model and the one tile size it accepts
@@ -14,7 +14,7 @@ def upscale(image: ImageInput, scale: int = 2) -> Image.Image:
     if scale not in _MODELS:
         raise ValueError(f"scale must be 2 or 4, not {scale!r}")
     name, side = _MODELS[scale]
-    photo = np.asarray(flatten(to_rgb(load(image))), np.float32) / 255
+    photo = np.asarray(load_rgb(image), np.float32) / 255
     height, width = photo.shape[:2]
     padded = np.pad(photo, ((0, max(side - height, 0)), (0, max(side - width, 0)), (0, 0)), mode="reflect")
     rows, columns = padded.shape[:2]

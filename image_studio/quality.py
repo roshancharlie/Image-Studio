@@ -10,7 +10,7 @@ from PIL import Image
 
 from .classify import _image_features
 from .crops import find_part, stored
-from .image import ImageInput, flatten, image_names, load, to_rgb
+from .image import ImageInput, image_names, load_rgb
 
 _SAME = 6  # copies differ in at most this many of 64 fingerprint bits
 _NEAREST = 5  # photos, by CLIP, that each one is compared with when looking for cropped copies
@@ -74,7 +74,7 @@ def find_duplicates(
     # shortcut: keeps a small copy of every photo, about 0.3 MB each, so ten thousand photos need 3 GB
     prints, features, copies, sizes = [], [], [], []
     for image in images:
-        photo = flatten(to_rgb(load(image)))
+        photo = load_rgb(image)
         prints.append(fingerprints(photo)[:ways])
         features.append(_image_features(photo, "light"))
         copies.append(stored(photo.convert("L")))
@@ -198,7 +198,7 @@ def alike(prints: np.ndarray, i: int, max_distance: int = _SAME) -> np.ndarray:
 
 
 def _gray(image: ImageInput) -> Image.Image:
-    return flatten(to_rgb(load(image))).convert("L")
+    return load_rgb(image).convert("L")
 
 
 def fingerprints(image: ImageInput) -> np.ndarray:

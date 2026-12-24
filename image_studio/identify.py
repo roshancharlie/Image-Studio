@@ -5,7 +5,7 @@ import numpy as np
 from PIL import Image, ImageOps
 
 from .detect import Detections, _faces
-from .image import ImageInput, flatten, load, to_rgb
+from .image import ImageInput, load_rgb
 from .models import IMAGENET, session
 
 # Where the eyes, nose tip and mouth corners sit in the 112x112 faces that face models are trained on (ArcFace).
@@ -30,7 +30,7 @@ def match_face(image: ImageInput, gallery: Mapping[str, ImageInput | Sequence[Im
     people = {name: _person(name, photos) for name, photos in gallery.items()}
     if not people:
         raise ValueError("the gallery is empty")
-    photo = flatten(to_rgb(load(image)))
+    photo = load_rgb(image)
     boxes, _, points = _faces(photo, min_score)
     names, similarities = [], []
     for five in points:
@@ -50,7 +50,7 @@ def _person(name: str, photos: ImageInput | Sequence[ImageInput]) -> np.ndarray:
     photos = photos if isinstance(photos, (list, tuple)) else [photos]
     vectors = []
     for photo in photos:
-        photo = flatten(to_rgb(load(photo)))
+        photo = load_rgb(photo)
         boxes, _, points = _faces(photo, 0.6)
         if not len(boxes):
             raise ValueError(f"no face found in a photo of {name!r}")
@@ -76,7 +76,7 @@ def same_person(a: ImageInput, b: ImageInput) -> float:
     Meant for crops of one person each, such as the boxes `detect` finds, from different frames or cameras.
     On VIPeR (632 people, two cameras) 0.44 let 1% of strangers and 70% of real pairs through.
     """
-    first, second = (_body_vector(flatten(to_rgb(load(crop)))) for crop in (a, b))
+    first, second = (_body_vector(load_rgb(crop)) for crop in (a, b))
     return float(first @ second)
 
 

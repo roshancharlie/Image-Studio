@@ -8,7 +8,7 @@ import numpy as np
 from PIL import Image
 
 from .detect import Detections, _corners, _drop_overlaps
-from .image import ImageInput, flatten, load, to_rgb
+from .image import ImageInput, load_rgb
 from .models import IMAGENET, fetch, session, sigmoid
 
 _SIDE = 800  # the model takes only pictures of this width and height
@@ -22,7 +22,7 @@ def find(image: ImageInput, names: str | Sequence[str], min_score: float = 0.5) 
     """
     names = [names] if isinstance(names, str) else list(dict.fromkeys(names))
     texts = [_pieces(name) for name in names]
-    photo = flatten(to_rgb(load(image)))
+    photo = load_rgb(image)
     pixels, seen = _fit(photo)
     net = session("grounding-dino", "cpu")  # this 8-bit copy was not tested on a GPU
 

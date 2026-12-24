@@ -2,7 +2,7 @@
 import numpy as np
 from PIL import Image
 
-from .image import ImageInput, flatten, load, regions, to_rgb
+from .image import ImageInput, load, load_rgb, regions
 from .models import session
 
 _SIDE = 512  # LaMa's input size, and the smallest crop, so that small holes are filled at full resolution
@@ -19,7 +19,7 @@ def erase(image: ImageInput, mask: ImageInput, quality: str = "light", grow: int
         raise ValueError(f"quality must be 'light' or 'heavy', not {quality!r}")
     if grow < 0:
         raise ValueError(f"grow must be 0 or more, not {grow}")
-    photo = flatten(to_rgb(load(image)))
+    photo = load_rgb(image)
     hole = load(mask).convert("L")
     if hole.size != photo.size:
         raise ValueError(f"the mask is {hole.size[0]}x{hole.size[1]}, the image {photo.size[0]}x{photo.size[1]}")
