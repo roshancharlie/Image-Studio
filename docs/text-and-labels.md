@@ -40,6 +40,9 @@ careful = ims.read_text("screenshot.png", quality="heavy")
 - Time and peak memory of the whole process, one call in a new process on a laptop CPU, model loading included: a
   1000x330 picture with almost no text took 1.7 s and 0.3 GB with "light", 2.7 s and 0.5 GB with "heavy". A made-up 12
   MP picture with 30 lines of text took 7.9 s and 1.8 GB with "light", 22 s and 3.6 GB with "heavy".
+- See-through pictures are read on white, or on black when what is visible in them is mostly light. So white writing
+  on a see-through picture is read too (40 of 40 made-up lines). With both white and black writing in one picture, one
+  of them is lost.
 - Text turned upside down is not read. Tables and page layout are not handled: you get lines, not cells.
 - `columns=True` reads columns of running text one after the other, between headings that go across them. On 30 made-up
   pages with two or three columns, 96% of the lines were followed by the right next line, against 21% without it. Leave

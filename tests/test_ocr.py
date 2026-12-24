@@ -2,7 +2,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import pytest
-from PIL import Image
+from PIL import Image, ImageColor
 
 import image_studio as ims
 from image_studio import ocr
@@ -130,6 +130,17 @@ def test_read_text_refuses_a_quality_it_does_not_have(models, arguments, message
     with pytest.raises(ValueError, match=message):
         ims.read_text(Image.new("RGB", (640, 320)), **arguments)
     assert models["loaded"] == []
+
+
+@pytest.mark.parametrize("ink, behind", [("white", "black"), ("black", "white")])
+def test_writing_on_a_see_through_picture_stays_visible(monkeypatch, ink, behind):
+    seen = []
+    monkeypatch.setattr(ocr, "_find_lines", lambda photo, detector: seen.append(photo) or np.zeros((0, 4, 2)))
+    picture = Image.new("RGBA", (60, 40))
+    picture.paste(ink, (10, 10, 50, 20))
+    ims.read_text(picture)
+    assert seen[0].getpixel((0, 0)) == ImageColor.getrgb(behind)
+    assert seen[0].getpixel((20, 15)) == ImageColor.getrgb(ink)
 
 
 def test_small_images_are_enlarged_and_large_ones_shrunk(monkeypatch):

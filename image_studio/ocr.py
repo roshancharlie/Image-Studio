@@ -5,7 +5,7 @@ from functools import lru_cache
 from importlib.resources import files
 
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageStat
 
 from .image import ImageInput, flatten, load, regions, to_rgb
 from .models import IMAGENET, session
@@ -52,7 +52,10 @@ def read_text(
     detector = "ppocr-det"
     if quality == "heavy":
         detector, recognizer = _HEAVY
-    photo = flatten(to_rgb(load(image)))
+    photo = to_rgb(load(image))
+    # Light writing on a see-through picture would vanish on white.
+    light = photo.mode == "RGBA" and ImageStat.Stat(photo.convert("L"), photo.getchannel("A")).mean[0] > 128
+    photo = flatten(photo, "black" if light else "white")
     boxes = _find_lines(photo, detector)
     if columns and len(boxes):
         boxes = boxes[_column_order(boxes)]
