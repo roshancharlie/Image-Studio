@@ -60,6 +60,15 @@ def test_background_colour(monkeypatch):
     assert (result.mode, result.getpixel((5, 5))) == ("RGB", (0, 255, 0))
 
 
+def test_a_cutout_does_not_keep_the_background(monkeypatch):
+    output = np.zeros((1024, 1024))
+    output[:, 512:] = 1  # the right half is the subject
+    fake_model(monkeypatch, output)
+    result = ims.remove_background(Image.new("RGB", (40, 20), (200, 100, 50)))
+    assert result.getpixel((5, 5)) == (0, 0, 0, 0)
+    assert result.getpixel((35, 5)) == (200, 100, 50, 255)
+
+
 def test_transparent_pixels_stay_transparent(monkeypatch):
     fake_model(monkeypatch, np.ones((1024, 1024)))
     result = ims.remove_background(Image.new("RGBA", (30, 20), (255, 0, 0, 0)))

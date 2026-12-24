@@ -75,6 +75,9 @@ ims.remove_background("photo.jpg", background="white", quality="heavy").save("on
 ims.remove_background("photo.jpg", quality="heavy", half=True)  # on a GPU: same cutout, much faster
 ```
 
+- Fully transparent pixels no longer hold the background's colours. Parts the model left partly visible can still be
+  made out by brightening them, also on a plain colour, so do not rely on a cutout to hide a private background.
+  Cutouts saved with versions from before 24 December 2026 hold the whole background: make them again.
 - `device`: "auto" uses the GPU when it can, "cpu" never does. Use "cpu" to keep the GPU free for other work.
 - `half=True` (heavy only) uses a 16-bit copy of the same model (115 MB). On an 8 GB RTX 5050 laptop card it took 0.34 s
   a photo instead of 2.3 s and used 1.7 GB less GPU memory. On 44 photos its masks matched the full model's (median
