@@ -106,6 +106,8 @@ them, and Label Studio cannot import such a file at all.
 
 **To correct labels in CVAT or Label Studio, write them without outlines** (set `masks` to None). Label Studio fails on
 them, and CVAT is likely to save corrected outlines as crowds (`iscrowd`), which `read_coco` leaves out.
+CVAT reads the file as it is. Label Studio first needs it turned into tasks with `label-studio-converter import coco`,
+and the photo folder added as local storage.
 
 `ims.read_coco(path, masks=False) -> {name: Detections}`
 Reads the boxes of a COCO file. Score is 1 where the file has none. Boxes around a whole crowd (`iscrowd`) are left out.
