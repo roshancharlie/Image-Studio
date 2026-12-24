@@ -160,6 +160,9 @@ ims.upscale("small.jpg", scale=4).save("large.png")
 - On crops of real photos shrunk to half size, x2 came back closer to the original than bicubic resizing (32.9 against
   31.1 dB PSNR). At x4 it is much sharper than bicubic, but invents texture: leaves and grass in a small, compressed
   photo can look painted.
+- The model shifts colours a little, so `upscale` brings each area back to the colours of the photo. On photos shrunk by
+  us this came closer to the original by 0.9 dB at x2 (8 photos) and 0.4 dB at x4 (12 photos), and by 0.5 and 0.3 dB on
+  JPEGs of quality 60. It costs 2 to 4% of the finest detail, at most 8% in one photo.
 - It is slow on a CPU: the image is processed in pieces of 512x512 pixels at x2 (about 10 s each on a laptop CPU) or
   256x256 at x4 (about 2 s each). A 640x480 photo takes about 20 s at x2 and 13 s at x4. The result is held in memory
   as 32-bit numbers, so x4 of a 12-megapixel photo needs about 3 GB.

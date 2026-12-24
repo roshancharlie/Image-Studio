@@ -48,6 +48,19 @@ def test_fade_drops_shared_edges_only():
     assert (enhance._fade(64, False, False, 2) == 1).all()
 
 
+def test_the_colours_of_the_photo_are_kept(monkeypatch):
+    """A model that adds a tint and detail: the tint goes, the detail stays."""
+    detail = np.tile([[0.1, -0.1], [-0.1, 0.1]], (512, 512)).astype(np.float32)
+
+    def run(_, feed):
+        return [feed["input"].repeat(4, axis=2).repeat(4, axis=3) + detail + np.float32(0.08)]
+
+    monkeypatch.setattr(enhance, "session", lambda name: SimpleNamespace(run=run))
+    out = np.asarray(ims.upscale(Image.new("RGB", (20, 10), (100, 120, 140)), 4), int)
+    assert np.abs(out[0, :2] - [[126, 146, 166], [75, 95, 115]]).max() <= 1
+    assert np.abs(out.mean((0, 1)) - [100, 120, 140]).max() < 1
+
+
 def test_scale_must_be_2_or_4():
     with pytest.raises(ValueError, match="scale"):
         ims.upscale(Image.new("RGB", (8, 8)), 3)

@@ -31,6 +31,11 @@ def upscale(image: ImageInput, scale: int = 2) -> Image.Image:
             total[area] += out * weight
             weights[area] += weight
     result = (total / weights)[:height * scale, :width * scale]
+    for channel in range(3):  # the model shifts colours a little: take off what it changed in each input pixel
+        colours = result[..., channel]
+        shrunk = colours.reshape(height, scale, width, scale).mean((1, 3))
+        change = Image.fromarray(shrunk - photo[..., channel])
+        colours -= np.asarray(change.resize((width * scale, height * scale), Image.Resampling.BICUBIC))
     return Image.fromarray((np.clip(result, 0, 1) * 255).round().astype(np.uint8))
 
 
