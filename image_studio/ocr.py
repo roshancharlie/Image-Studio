@@ -17,6 +17,7 @@ _GROW = 1.5  # the model marks the middle of a line; this widens the box back to
 _LONGEST = 4000  # larger photos are shrunk to this before looking for lines
 _SHORTEST = 736  # smaller images are enlarged towards this, at most twice, so that small letters are found
 _HEIGHT = 48  # the recognizer reads lines of this height
+_BATCH = 6  # lines read at once
 # Recognizer and its character list (from PaddleOCR, Apache 2.0) for each script.
 _SCRIPTS = {
     "default": ("ppocr-rec", "ocr_characters.txt"),
@@ -219,14 +220,14 @@ def _characters(name: str) -> list[str]:
     return ["", *files(__package__).joinpath("assets", name).read_text("utf-8").split("\n")[:-1], " "]
 
 
-def _recognize(lines: list[Image.Image], model: str, characters: str, batch: int = 6) -> tuple[list[str], np.ndarray]:
+def _recognize(lines: list[Image.Image], model: str, characters: str) -> tuple[list[str], np.ndarray]:
     texts, scores = [""] * len(lines), np.zeros(len(lines))
     net = session(model)
     characters = _characters(characters)
     # Lines of similar length go together, so that little of each batch is padding.
     order = sorted(range(len(lines)), key=lambda i: lines[i].width / lines[i].height)
-    for start in range(0, len(order), batch):
-        group = order[start:start + batch]
+    for start in range(0, len(order), _BATCH):
+        group = order[start:start + _BATCH]
         width = min(3200, int(_HEIGHT * max(320 / _HEIGHT, *(lines[i].width / lines[i].height for i in group))))
         pixels = np.zeros((len(group), 3, _HEIGHT, width), np.float32)  # padding is grey after normalizing
         for row, i in enumerate(group):

@@ -127,9 +127,9 @@ def regions(mask: np.ndarray) -> list[np.ndarray]:
 
 
 def text_image(
-    text: str, box: tuple[int, int], font: str | PathLike | None, fill="white", outline: str | tuple | None = "black"
+    text: str, box: tuple[int, int], font: str | PathLike | None, outline: str | tuple | None = "black"
 ) -> Image.Image:
-    """The text on a transparent image as large as fits in `box`, with an outline unless `outline` is None."""
+    """White text on a transparent image as large as fits in `box`, with an outline unless `outline` is None."""
     def measure(size):
         face = ImageFont.truetype(font, size) if font else ImageFont.load_default(size)
         stroke = max(1, round(size / 25)) if outline else 0
@@ -151,5 +151,5 @@ def text_image(
             break
         size = min(size - 1, size * min(box[0] / (right - left), box[1] / (bottom - top)))
     mark = Image.new("RGBA", (right - left, bottom - top))
-    ImageDraw.Draw(mark).text((-left, -top), text, fill, face, stroke_width=stroke, stroke_fill=outline)
+    ImageDraw.Draw(mark).text((-left, -top), text, "white", face, stroke_width=stroke, stroke_fill=outline)
     return mark

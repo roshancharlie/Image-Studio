@@ -106,11 +106,11 @@ def _similarity(source: np.ndarray, target: np.ndarray) -> tuple[np.ndarray, np.
     return scale * turn, target_mean - scale * turn @ source_mean
 
 
-def _align(photo: Image.Image, points: np.ndarray, size: int = 112) -> Image.Image:
+def _align(photo: Image.Image, points: np.ndarray) -> Image.Image:
     """Cut out a face so that its five points land on the template, as face models expect."""
-    a, t = _similarity(points, _TEMPLATE * size / 112)
+    a, t = _similarity(points, _TEMPLATE)
     inverse = np.linalg.inv(a)
     # Pillow puts pixel centres at x + 0.5; the points and the template put them at whole numbers.
     shift = inverse @ (-t - 0.5) + 0.5
-    return photo.transform((size, size), Image.Transform.AFFINE, (*inverse[0], shift[0], *inverse[1], shift[1]),
+    return photo.transform((112, 112), Image.Transform.AFFINE, (*inverse[0], shift[0], *inverse[1], shift[1]),
                            Image.Resampling.BILINEAR)
