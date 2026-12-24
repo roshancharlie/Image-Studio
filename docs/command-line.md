@@ -22,8 +22,7 @@ image-studio reframe wide.mp4 tall.mp4 --size 1080x1920
   that must be transparent, and formats such as BMP and TIFF, are saved as PNG. `reframe` and `blur` also take one
   video.
 - Originals are never replaced. Results that exist are skipped, so a stopped run can be started again; `--overwrite`
-  replaces them. `reframe` stops with an error when its result exists. After changing an option, use
-  `--overwrite` or a new folder, or you keep the old results.
+  replaces them. After changing an option, use `--overwrite` or a new folder, or you keep the old results.
 - A photo that fails, such as a damaged one, is reported and the others go on. The exit code is 0 when all went well, 1
   when a photo failed or a file is missing, and 2 when an option is wrong.
 - **`blur` misses some faces and plates.** It prints how many it hid in each photo and saves the photo also when that is

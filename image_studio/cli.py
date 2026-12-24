@@ -141,12 +141,7 @@ def _blur(options) -> int:
 
 
 def _blur_video(options, boxes: Callable[[Image.Image], np.ndarray]) -> int:
-    if options.output.resolve() == options.input.resolve():
-        raise ValueError(f"the original {options.input} would be replaced by its result; choose another output")
-    if options.output.is_dir():
-        raise ValueError(f"{options.output} must be a file name such as result.mp4, because {options.input} is a file")
-    if options.output.exists() and not options.overwrite:
-        print(f"{options.output}: skipped, it exists already")
+    if not _wants_video(options):
         return 0
     hits = []  # for each frame, whether anything was found in it
 
@@ -155,7 +150,6 @@ def _blur_video(options, boxes: Callable[[Image.Image], np.ndarray]) -> int:
         hits.append(len(found) > 0)
         return found
 
-    options.output.parent.mkdir(parents=True, exist_ok=True)
     write_video(options.output, blur_video(options.input, look, options.style), sound=options.input)
     if any(hits):
         print(f"{options.output}: found something to hide in {sum(hits)} of {len(hits)} frames")
@@ -163,6 +157,21 @@ def _blur_video(options, boxes: Callable[[Image.Image], np.ndarray]) -> int:
         print(f"{options.output}: saved, but NOTHING was found in any of {len(hits)} frames, so nothing is hidden")
     print("Watch the video: what is never found, such as a small or turned face, stays visible.")
     return 0
+
+
+def _wants_video(options) -> bool:
+    """Whether to make the video: not when the result exists already. Makes its folder. The original is refused."""
+    source, target = options.input, options.output
+    # `samefile`: on macOS, a.MP4 and a.mp4 are one file but two names.
+    if target.exists() and target.samefile(source):
+        raise ValueError(f"the original {source} would be replaced by its result; choose another output")
+    if target.is_dir():
+        raise ValueError(f"{target} must be a file name such as result.mp4, because {source} is a file")
+    if target.exists() and not options.overwrite:
+        print(f"{target}: skipped, it exists already")
+        return False
+    target.parent.mkdir(parents=True, exist_ok=True)
+    return True
 
 
 def _remove_background(options) -> int:
@@ -193,11 +202,8 @@ def _upscale(options) -> int:
 def _reframe(options) -> int:
     if not options.input.is_file():
         raise ValueError(f"{options.input} is not a video file")
-    if options.output.resolve() == options.input.resolve():
-        raise ValueError(f"{options.input} would be replaced by its own result; choose another output")
-    if options.output.exists() and not options.overwrite:
-        raise ValueError(f"{options.output} exists; add --overwrite to replace it")
-    options.output.parent.mkdir(parents=True, exist_ok=True)
+    if not _wants_video(options):
+        return 0
     write_video(options.output, reframe(options.input, options.size), sound=options.input)
     print(f"{options.output}: done")
     return 0

@@ -1,4 +1,5 @@
 import io
+import os
 import sys
 
 import numpy as np
@@ -263,3 +264,17 @@ def test_a_wrong_video_output_stops_before_the_video_is_searched(clip, monkeypat
     assert cli.main(["blur", str(clip), str(clip.parent / output), "--faces", "--overwrite"]) == 1
     assert message in capsys.readouterr().err and not asked
     assert clip.read_bytes() == before and list(clip.parent.iterdir()) == [clip]
+
+
+@pytest.mark.parametrize("command", [("blur", "--faces"), ("reframe",)])
+def test_both_video_commands_skip_a_result_and_never_replace_the_original(clip, monkeypatch, capsys, command):
+    name, *extra = command
+    asked, before = faces_in(monkeypatch, {0}), clip.read_bytes()
+    monkeypatch.setattr(cli, "reframe", lambda *_: asked.append("reframe") or [])
+    done, other_name = clip.parent / "done.mp4", clip.parent / "other.mp4"
+    done.write_bytes(b"mine")
+    os.link(clip, other_name)  # one file with two names, as a.MP4 and a.mp4 are on macOS
+    assert cli.main([name, str(clip), str(done), *extra]) == 0 and "skipped" in capsys.readouterr().out
+    assert cli.main([name, str(clip), str(other_name), *extra, "--overwrite"]) == 1
+    assert "would be replaced" in capsys.readouterr().err
+    assert not asked and done.read_bytes() == b"mine" and clip.read_bytes() == before
