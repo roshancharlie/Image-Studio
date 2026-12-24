@@ -26,3 +26,6 @@ packages = ["image_studio", "image_studio.assets"]
 
 [tool.setuptools.package-data]
 image_studio = ["assets/*.txt"]
+
+[tool.ruff]
+line-length = 120

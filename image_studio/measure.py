@@ -1,4 +1,5 @@
 """Real speed and size from a picture, for flat ground seen by a camera that does not move."""
+
 from collections.abc import Iterable, Sequence
 from typing import NamedTuple
 
@@ -20,6 +21,7 @@ _BOTH = 0.003
 
 class Speed(NamedTuple):
     """Item i of each field describes sighting i of the object. nan: not known there."""
+
     frames: np.ndarray  # frame numbers, from 0
     kmh: np.ndarray
     error: np.ndarray  # plus or minus, in km/h: how badly the positions fit a line. Large means do not trust it.
@@ -38,8 +40,12 @@ def calibrate(points: Sequence[Sequence[float]], metres: Sequence[Sequence[float
     (pixels, before), (ground, after) = _centred(pixels), _centred(ground)
     x, y, one, zero = *pixels.T, np.ones(len(pixels)), np.zeros(len(pixels))
     rows = [
-        np.stack([x, y, one, zero, zero, zero, -u * x, -u * y, -u] if first else
-                 [zero, zero, zero, x, y, one, -u * x, -u * y, -u], axis=1)
+        np.stack(
+            [x, y, one, zero, zero, zero, -u * x, -u * y, -u]
+            if first
+            else [zero, zero, zero, x, y, one, -u * x, -u * y, -u],
+            axis=1,
+        )
         for first, u in ((True, ground[:, 0]), (False, ground[:, 1]))
     ]
     _, strength, solutions = np.linalg.svd(np.concatenate(rows))
@@ -56,7 +62,10 @@ def calibrate(points: Sequence[Sequence[float]], metres: Sequence[Sequence[float
 
 
 def speed(
-    tracks: Iterable[Detections], calibration: np.ndarray, times: Sequence[float], size: tuple[int, int],
+    tracks: Iterable[Detections],
+    calibration: np.ndarray,
+    times: Sequence[float],
+    size: tuple[int, int],
     window: float = 1.5,
 ) -> dict[int, Speed]:
     """Return {id: Speed} for objects that move on the calibrated ground. The camera must stand still.
@@ -98,7 +107,7 @@ def area(shape: Sequence[Sequence[float]] | np.ndarray | Image.Image, calibratio
             return float(len(rows))
         depth = _depth(np.stack([columns, rows], axis=1) + 0.5, calibration)
         # How much ground one pixel covers grows with its distance.
-        size = abs(np.linalg.det(calibration)) * (1 / depth ** 3).sum()
+        size = abs(np.linalg.det(calibration)) * (1 / depth**3).sum()
     else:
         corners = polygon(shape, "The shape")
         if calibration is None:
@@ -144,7 +153,7 @@ def camera_shift(reference: ImageInput, frame: ImageInput) -> tuple[float, float
         rest = _normal(_between(b, x + dx + fine[:, 0], y + dy + fine[:, 1]))[0] - tiles
         ex, ey = (across * rest).mean(axis=(1, 2)), (down * rest).mean(axis=(1, 2))
         with np.errstate(divide="ignore", invalid="ignore"):  # a tile with lines one way only has no answer
-            step = np.stack([yy * ex - xy * ey, xx * ey - xy * ex], axis=1) / (xx * yy - xy ** 2)[:, None]
+            step = np.stack([yy * ex - xy * ey, xx * ey - xy * ex], axis=1) / (xx * yy - xy**2)[:, None]
         fine = np.clip(fine - np.clip(np.nan_to_num(step), -1, 1), -2, 2)
     match = (tiles * _normal(_between(b, x + dx + fine[:, 0], y + dy + fine[:, 1]))[0]).mean(axis=(1, 2))
     # A tile with edges one way only, such as a rail, cannot say how far it moved along them.
@@ -168,7 +177,7 @@ def _smooth_gray(image: Image.Image, scale: int) -> np.ndarray:
 
 def _likely_shifts(a: np.ndarray, b: np.ndarray) -> list[tuple[int, int]]:
     """The highest peaks of the correlation of the whole pictures, and no shift."""
-    a, b = (image[:a.shape[0] // _TILE * _TILE, :a.shape[1] // _TILE * _TILE] for image in (a, b))  # sizes FFT likes
+    a, b = (image[: a.shape[0] // _TILE * _TILE, : a.shape[1] // _TILE * _TILE] for image in (a, b))  # sizes FFT likes
     window = np.outer(np.hanning(a.shape[0]), np.hanning(a.shape[1])).astype(np.float32)
     first, second = (np.fft.rfft2((image - image.mean()) * window) for image in (a, b))
     cross = second * first.conj()
@@ -213,7 +222,7 @@ def _normal(tiles: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     down, across = np.indices((_TILE, _TILE), np.float32).reshape(2, -1) - (_TILE - 1) / 2
     light = np.stack([np.ones_like(down) / _TILE, *(slope / np.linalg.norm(slope) for slope in (down, across))])
     flat = flat - flat @ light.T @ light
-    spread = np.sqrt((flat ** 2).mean(axis=1))
+    spread = np.sqrt((flat**2).mean(axis=1))
     return (flat / np.maximum(spread, 1e-6)[:, None]).reshape(tiles.shape), spread
 
 
@@ -230,13 +239,13 @@ def _fit(times: np.ndarray, ground: np.ndarray, window: float) -> tuple[np.ndarr
 
     with np.errstate(divide="ignore", invalid="ignore"):  # too few sightings give nan
         time, place = total(times) / count, total(ground) / count[:, None]
-        spread = total(times ** 2) - count * time ** 2
+        spread = total(times**2) - count * time**2
         velocity = (total(times[:, None] * ground) - (count * time)[:, None] * place) / spread[:, None]
         pace = np.hypot(*velocity.T)
         heading = velocity / pace[:, None]
         scatter = total(ground[:, :, None] * ground[:, None])
         scatter -= count[:, None, None] * place[:, :, None] * place[:, None]
-        rest = np.einsum("ni,nij,nj->n", heading, scatter, heading) - pace ** 2 * spread  # not explained by the line
+        rest = np.einsum("ni,nij,nj->n", heading, scatter, heading) - pace**2 * spread  # not explained by the line
         error = 2 * np.sqrt(rest.clip(0) / (count - 2) / spread)
     enough = (count >= 4) & (spread > 1e-9)
     return np.where(enough, pace, np.nan) * 3.6, np.where(enough, error, np.nan) * 3.6

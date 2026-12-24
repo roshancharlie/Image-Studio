@@ -1,4 +1,5 @@
 """Rate how sexual an image is, with Freepik's four-level model."""
+
 from typing import NamedTuple
 
 from .image import ImageInput, load_rgb
@@ -9,6 +10,7 @@ _LEVELS = ("neutral", "low", "medium", "high")
 
 class Moderation(NamedTuple):
     """`low`, `medium` and `high` are the chance, 0 to 1, that the image is at that level or above it."""
+
     level: str  # the highest level with a chance of at least 0.5, else "neutral"
     low: float
     medium: float

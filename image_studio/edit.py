@@ -1,4 +1,5 @@
 """Save, colour and watermark images. Resize, crop and rotate are Pillow's own methods on `load(image)`."""
+
 import io
 from os import PathLike
 from pathlib import Path
@@ -9,7 +10,11 @@ from PIL import Image, ImageChops, ImageEnhance, ImageFilter, ImageOps
 from .image import ImageInput, flatten, load, text_image, to_rgb
 
 _POSITIONS = {
-    "top-left": (0, 0), "top-right": (1, 0), "center": (0.5, 0.5), "bottom-left": (0, 1), "bottom-right": (1, 1),
+    "top-left": (0, 0),
+    "top-right": (1, 0),
+    "center": (0.5, 0.5),
+    "bottom-left": (0, 1),
+    "bottom-right": (1, 1),
 }
 _MIN_QUALITY = 10  # max_bytes goes no lower: the picture is visibly damaged by then
 
@@ -140,4 +145,3 @@ def watermark(
     result = photo.convert("RGBA")
     result.alpha_composite(mark, (max(0, x), max(0, y)))
     return result.convert(photo.mode)
-

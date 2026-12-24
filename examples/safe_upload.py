@@ -1,4 +1,5 @@
 """Make an uploaded photo safe to publish: python examples/safe_upload.py upload.jpg safe.jpg"""
+
 import sys
 
 from PIL import Image

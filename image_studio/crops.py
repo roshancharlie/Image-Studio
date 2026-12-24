@@ -1,4 +1,5 @@
 """Tell whether one photo is a part of another, for `find_duplicates(..., cropped=True)`."""
+
 import numpy as np
 from PIL import Image
 
@@ -8,8 +9,15 @@ _COARSE, _FINE, _BLOCK = 64, 256, 16
 # block that differs by more than _WORST gray levels on average (a moved car, other words on a page). Fine detail must
 # agree too (_DETAIL), or any smooth sky would fit inside any other.
 _ROUGH, _ALIKE, _WORST, _DETAIL = 0.85, 0.95, 20, 0.35
-_EDGE_CHANGES = ((1, 0, 1, 0), (0, 1, 0, 1), (-1, -1, 1, 1),  # move sideways, move down, grow
-                 (1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 1, 0), (0, 0, 0, 1))  # left, top, right and bottom alone
+_EDGE_CHANGES = (
+    (1, 0, 1, 0),
+    (0, 1, 0, 1),
+    (-1, -1, 1, 1),  # move sideways, move down, grow
+    (1, 0, 0, 0),
+    (0, 1, 0, 0),
+    (0, 0, 1, 0),
+    (0, 0, 0, 1),
+)  # left, top, right and bottom alone
 
 
 def stored(gray: Image.Image) -> Image.Image:
@@ -55,10 +63,11 @@ def _search(whole: Image.Image, part: Image.Image) -> tuple[float, tuple[float, 
         if norm < 1e-6:  # one flat colour
             continue
         product = np.fft.irfft2(spectrum * np.conj(np.fft.rfft2(small, (_COARSE, _COARSE))), (_COARSE, _COARSE))
-        product = product[:height - down + 1, :width - across + 1]
-        total, squares = (s[down:, across:] - s[:-down, across:] - s[down:, :-across] + s[:-down, :-across]
-                          for s in sums)
-        spread = squares - total ** 2 / (down * across)
+        product = product[: height - down + 1, : width - across + 1]
+        total, squares = (
+            s[down:, across:] - s[:-down, across:] - s[down:, :-across] + s[:-down, :-across] for s in sums
+        )
+        spread = squares - total**2 / (down * across)
         match = np.where(spread > down * across, product / (norm * np.sqrt(np.maximum(spread, 1))), 0)
         y, x = np.unravel_index(match.argmax(), match.shape)
         if match[y, x] > best[0]:
@@ -96,7 +105,7 @@ def _fits(whole: Image.Image, part: Image.Image, box: tuple[float, float, float,
     flat, seen = small - small.mean(), region - region.mean()
     rest = np.abs(seen - (flat * seen).sum() / max((flat * flat).sum(), 1e-6) * flat)
     rows, columns = ([*range(0, side - _BLOCK, _BLOCK // 2), side - _BLOCK] for side in rest.shape)
-    return max(rest[y:y + _BLOCK, x:x + _BLOCK].mean() for y in rows for x in columns) <= _WORST
+    return max(rest[y : y + _BLOCK, x : x + _BLOCK].mean() for y in rows for x in columns) <= _WORST
 
 
 def _region(whole: Image.Image, edges: np.ndarray, size: tuple[int, int]) -> np.ndarray:

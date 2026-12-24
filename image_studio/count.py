@@ -3,6 +3,7 @@
 An object is where it touches the ground: the bottom centre of its box. `tracks` is what `track` yields, one
 `Detections` per frame. Put it in a list first if you want to call more than one function on it.
 """
+
 from collections import Counter
 from collections.abc import Iterable, Sequence
 from typing import NamedTuple

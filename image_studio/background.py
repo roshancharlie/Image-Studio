@@ -1,4 +1,5 @@
 """Background removal with ISNet (light) or BiRefNet lite (heavy)."""
+
 import numpy as np
 from PIL import Image, ImageChops
 

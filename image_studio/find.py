@@ -1,4 +1,5 @@
 """Find anything you can name, with Grounding DINO."""
+
 import re
 import unicodedata
 from collections.abc import Sequence
@@ -29,10 +30,17 @@ def find(image: ImageInput, names: str | Sequence[str], min_score: float = 0.5) 
     boxes, scores, labels = [np.zeros((0, 4))], [np.zeros(0)], []
     for name, text in zip(names, texts):  # together they confuse this copy: it then found 1 object in 5
         ids = np.array([[_START, *text, _STOP, _END]])
-        logits, places = net.run(["logits", "pred_boxes"], {
-            "pixel_values": pixels, "pixel_mask": seen, "input_ids": ids,
-            "token_type_ids": np.zeros_like(ids), "attention_mask": np.ones_like(ids)})
-        sure = sigmoid(logits[0, :, 1:1 + len(text)]).max(axis=1)
+        logits, places = net.run(
+            ["logits", "pred_boxes"],
+            {
+                "pixel_values": pixels,
+                "pixel_mask": seen,
+                "input_ids": ids,
+                "token_type_ids": np.zeros_like(ids),
+                "attention_mask": np.ones_like(ids),
+            },
+        )
+        sure = sigmoid(logits[0, :, 1 : 1 + len(text)]).max(axis=1)
         some = sure >= min_score
         found, sure = _corners(places[0][some], photo), sure[some]
         keep = _drop_overlaps(found, sure, limit=0.7)

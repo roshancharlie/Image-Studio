@@ -19,6 +19,7 @@ def nearest_models(monkeypatch):
             assert tile.shape == (1, 3, side, side) and tile.dtype == np.float32
             tiles.append(tile)
             return [tile.repeat(scale, axis=2).repeat(scale, axis=3)]
+
         return SimpleNamespace(run=run)
 
     models = {"plksr-x2": model(2, 512), "plksr-x4": model(4, 256)}

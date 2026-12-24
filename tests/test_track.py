@@ -66,5 +66,5 @@ def test_masks_stay_with_their_objects():
     masks = np.zeros((2, 80, 80), bool)
     masks[1] = True
     found = Detections(boxes, np.array([0.2, 0.9]), ["dog", "dog"], masks=masks)  # the first is too weak to follow
-    tracked, = track([found])
+    (tracked,) = track([found])
     assert tracked.masks.shape == (1, 80, 80) and tracked.masks.all()

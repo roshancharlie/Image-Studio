@@ -1,4 +1,5 @@
 """Put photos into one PDF, a page each: python examples/photos_to_pdf.py album.pdf first.jpg second.png"""
+
 import sys
 
 import image_studio as ims

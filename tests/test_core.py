@@ -1,4 +1,5 @@
 """Offline tests: a stand-in session and local files replace the real models."""
+
 import hashlib
 import io
 import sys
@@ -75,12 +76,15 @@ def test_transparent_pixels_stay_transparent(monkeypatch):
     assert result.getchannel("A").getextrema() == (0, 0)
 
 
-@pytest.mark.parametrize("options, model", [
-    ({"quality": "heavy"}, ("birefnet-lite", "auto")),
-    ({"quality": "heavy", "half": True}, ("birefnet-lite-fp16", "auto")),
-    ({"quality": "heavy", "device": "cpu"}, ("birefnet-lite", "cpu")),
-    ({"device": "cpu"}, ("isnet", "cpu")),
-])
+@pytest.mark.parametrize(
+    "options, model",
+    [
+        ({"quality": "heavy"}, ("birefnet-lite", "auto")),
+        ({"quality": "heavy", "half": True}, ("birefnet-lite-fp16", "auto")),
+        ({"quality": "heavy", "device": "cpu"}, ("birefnet-lite", "cpu")),
+        ({"device": "cpu"}, ("isnet", "cpu")),
+    ],
+)
 def test_device_and_half_pick_the_model(monkeypatch, options, model):
     asked = fake_model(monkeypatch, np.zeros((1024, 1024)))
     ims.remove_background(Image.new("RGB", (8, 8)), **options)
@@ -115,9 +119,14 @@ def test_load_accepts_every_input_type(tmp_path):
     path.unlink()  # fails on Windows if load() left the file open
 
 
-@pytest.mark.parametrize("brands, heic", [
-    (b"heic\0\0\0\0mif1heic", True), (b"mif1\0\0\0\0mif1heic", True), (b"mif1\0\0\0\0mif1avif", False),
-])
+@pytest.mark.parametrize(
+    "brands, heic",
+    [
+        (b"heic\0\0\0\0mif1heic", True),
+        (b"mif1\0\0\0\0mif1heic", True),
+        (b"mif1\0\0\0\0mif1avif", False),
+    ],
+)
 def test_a_heic_photo_is_named_whatever_its_extension(tmp_path, brands, heic):
     data = (8 + len(brands)).to_bytes(4) + b"ftyp" + brands + bytes(100)
     (tmp_path / "IMG_1.jpg").write_bytes(data)
@@ -139,6 +148,7 @@ def test_load_applies_exif_rotation():
 @pytest.fixture
 def model_server(monkeypatch, tmp_path):
     """Serve `server.body` as the model "test". Each response stops after `server.limit` bytes."""
+
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
             server.requests += 1
@@ -150,7 +160,7 @@ def model_server(monkeypatch, tmp_path):
             self.send_response(206 if server.ranges else 200)
             self.send_header("Content-Length", str(len(server.body) - start))
             self.end_headers()
-            self.wfile.write(server.body[start:start + server.limit])
+            self.wfile.write(server.body[start : start + server.limit])
 
         def log_message(self, *args):
             pass
@@ -159,11 +169,15 @@ def model_server(monkeypatch, tmp_path):
     server.body, server.limit, server.ranges, server.requests = b"x" * 5000, 10**6, True, 0
     monkeypatch.setattr(models, "CACHE", tmp_path / "cache")
     monkeypatch.setattr(models.time, "sleep", lambda seconds: None)
-    monkeypatch.setitem(models.MODELS, "test", {
-        "url": f"http://127.0.0.1:{server.server_port}/",
-        "sha256": hashlib.sha256(server.body).hexdigest(),
-        "licence": "MIT",
-    })
+    monkeypatch.setitem(
+        models.MODELS,
+        "test",
+        {
+            "url": f"http://127.0.0.1:{server.server_port}/",
+            "sha256": hashlib.sha256(server.body).hexdigest(),
+            "licence": "MIT",
+        },
+    )
     threading.Thread(target=server.serve_forever, daemon=True).start()
     yield server
     server.shutdown()
@@ -181,10 +195,15 @@ def test_download_resumes_after_dropped_connections(model_server):
 LOCKED = {"X-Error-Code": "GatedRepo"}  # how Hugging Face marks a model that needs a login
 
 
-@pytest.mark.parametrize("host, token, works", [
-    ("huggingface.co", "right", True), ("huggingface.co", "wrong", False), ("huggingface.co", "", False),
-    ("example.com", "right", False),
-])
+@pytest.mark.parametrize(
+    "host, token, works",
+    [
+        ("huggingface.co", "right", True),
+        ("huggingface.co", "wrong", False),
+        ("huggingface.co", "", False),
+        ("example.com", "right", False),
+    ],
+)
 def test_only_hugging_face_gets_the_token_and_only_when_it_asks(monkeypatch, tmp_path, host, token, works):
     sent = []
 
@@ -268,11 +287,14 @@ def test_interrupted_download_continues_on_the_next_call(model_server, monkeypat
     assert len(list(models.CACHE.iterdir())) == 1
 
 
-@pytest.mark.parametrize("body, limit, error, requests", [
-    (b"y" * 5000, 10**6, "corrupt", 1),
-    (b"x" * 5000, 0, "Could not download", 5),
-    (None, 0, "404", 1),
-])
+@pytest.mark.parametrize(
+    "body, limit, error, requests",
+    [
+        (b"y" * 5000, 10**6, "corrupt", 1),
+        (b"x" * 5000, 0, "Could not download", 5),
+        (None, 0, "404", 1),
+    ],
+)
 def test_failed_download_is_never_used_and_can_be_retried(model_server, body, limit, error, requests):
     good = model_server.body
     model_server.body, model_server.limit = body, limit
@@ -292,11 +314,14 @@ def test_missing_runtime_names_the_package(monkeypatch):
         models.session("birefnet-lite")
 
 
-@pytest.mark.parametrize("gpu_runtime, both, fix", [
-    (False, False, r"pip uninstall -y onnxruntime, then"),
-    (True, True, r"onnxruntime-gpu, then"),
-    (True, False, r"update the NVIDIA driver"),
-])
+@pytest.mark.parametrize(
+    "gpu_runtime, both, fix",
+    [
+        (False, False, r"pip uninstall -y onnxruntime, then"),
+        (True, True, r"onnxruntime-gpu, then"),
+        (True, False, r"update the NVIDIA driver"),
+    ],
+)
 def test_unused_gpu_names_the_fix(monkeypatch, caplog, gpu_runtime, both, fix):
     monkeypatch.setattr(models, "_nvidia_gpu", lambda: True)
     runtime = "onnxruntime-gpu" if gpu_runtime else "onnxruntime"
@@ -317,9 +342,13 @@ def test_no_gpu_no_warning(monkeypatch, caplog):
 def test_gpu_that_cannot_start_falls_back_to_cpu(caplog):
     def fail(*args):
         raise RuntimeError("CUDA Provider not available")
+
     fake = SimpleNamespace(
-        preload_dlls=lambda: None, OrtMemoryInfo=lambda *args: None, OrtArenaCfg=lambda cfg: None,
-        OrtAllocatorType=SimpleNamespace(ORT_ARENA_ALLOCATOR=0), OrtMemType=SimpleNamespace(DEFAULT=0),
+        preload_dlls=lambda: None,
+        OrtMemoryInfo=lambda *args: None,
+        OrtArenaCfg=lambda cfg: None,
+        OrtAllocatorType=SimpleNamespace(ORT_ARENA_ALLOCATOR=0),
+        OrtMemType=SimpleNamespace(DEFAULT=0),
         create_and_register_allocator_v2=fail,
     )
     assert models._share_gpu_memory.__wrapped__(fake) is False

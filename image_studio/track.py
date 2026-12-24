@@ -3,6 +3,7 @@
 Our own matching, after the main idea of ByteTrack: a weak box may continue an object, but never start one. Optimal
 instead of best-first pairing, and OC-SORT's speed correction after a gap, did not help on MOT17 and were left out.
 """
+
 from collections.abc import Iterable, Iterator
 
 import numpy as np
@@ -37,7 +38,7 @@ class _Track:
         error = seen - self.position
         self.position = self.position + self.pp / total * error
         self.speed = self.speed + self.pv / total * error
-        self.vv -= self.pv ** 2 / total
+        self.vv -= self.pv**2 / total
         self.pp, self.pv = self.pp * _POSITION / total, self.pv * _POSITION / total
         self.missed = 0
 
@@ -71,8 +72,13 @@ def track(frames: Iterable[Detections], min_score: float = 0.5, max_gap: int = 3
         tracks = [item for item in tracks if item.missed <= max_gap]
 
         keep = np.flatnonzero(ids)
-        yield Detections(corners[keep], found.scores[keep], [found.labels[i] for i in keep], ids[keep],
-                         None if found.masks is None else found.masks[keep])
+        yield Detections(
+            corners[keep],
+            found.scores[keep],
+            [found.labels[i] for i in keep],
+            ids[keep],
+            None if found.masks is None else found.masks[keep],
+        )
 
 
 def _match(

@@ -1,4 +1,5 @@
 """The `image-studio` command: the most used functions for a photo, folder or video, without writing Python."""
+
 import argparse
 import sys
 from collections.abc import Callable
@@ -40,8 +41,13 @@ def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="image-studio", description="Edit or check a photo or a folder of photos.")
     commands = parser.add_subparsers(required=True, metavar="command")
 
-    def command(name: str, run: Callable, about: str, what: str = "a photo, or a folder with photos",
-                where: str = "where to save: a file for a file, a folder for a folder"):
+    def command(
+        name: str,
+        run: Callable,
+        about: str,
+        what: str = "a photo, or a folder with photos",
+        where: str = "where to save: a file for a file, a folder for a folder",
+    ):
         added = commands.add_parser(name, help=about, description=about)
         added.add_argument("input", type=Path, help=what)
         added.add_argument("output", type=Path, help=where)
@@ -65,8 +71,9 @@ def _parser() -> argparse.ArgumentParser:
     hide.add_argument("--style", choices=["blur", "pixelate", "solid"], default="blur")
 
     cut = command("remove-background", _remove_background, "Cut out the subject.")
-    cut.add_argument("--background", type=_colour,
-                     help="a colour such as white or #ff8800; normally transparent, saved as PNG")
+    cut.add_argument(
+        "--background", type=_colour, help="a colour such as white or #ff8800; normally transparent, saved as PNG"
+    )
     cut.add_argument("--quality", choices=["light", "heavy"], default="light")
 
     gone = command("erase", _erase, "Remove objects and fill the gap.")
@@ -221,8 +228,11 @@ def _check(options) -> int:
 
 
 def _each(
-    options, edit: Callable[[Image.Image], tuple[Image.Image, str]], transparent: bool = False,
-    suffix: str | None = None, **saving
+    options,
+    edit: Callable[[Image.Image], tuple[Image.Image, str]],
+    transparent: bool = False,
+    suffix: str | None = None,
+    **saving,
 ) -> int:
     """Edit every photo and save it. One that fails is reported and does not stop the others."""
     failed = skipped = 0

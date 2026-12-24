@@ -65,22 +65,25 @@ def test_transparent_results_are_saved_as_png(photos, monkeypatch):
     assert (photos / "out" / "a.png").exists() and not (photos / "out" / "a.jpg").exists()
 
 
-@pytest.mark.parametrize("arguments, message", [
-    (("blur", "in", "out"), "what to hide"),
-    (("blur", "in", "in", "--faces"), "outside"),
-    (("blur", "in", "in/new", "--faces"), "outside"),
-    (("blur", "in/a.jpg", "in/a.jpg", "--faces", "--overwrite"), "would be replaced"),
-    (("reframe", "in/a.jpg", "in/a.jpg", "--overwrite"), "would be replaced"),
-    (("blur", "in/a.jpg", "x.txt", "--faces"), "extension"),
-    (("blur", "in/a.jpg", "out", "--faces"), "file name"),
-    (("remove-background", "in/a.jpg", "x.jpg"), "transparency"),
-    (("upscale", "x.png", "x.jpg"), "does not exist"),
-    (("reframe", "in", "out"), "not a video"),
-    (("blur", "in/a.jpg", "x.mp4", "--faces"), "extension"),
-    (("blur", "in", "out", "--faces", "--sliced"), "needs --objects"),
-    (("blur", "in", "out", "--find", "glove", "--sliced"), "needs --objects"),
-    (("check", "in/a.jpg"), "not a folder"),
-])
+@pytest.mark.parametrize(
+    "arguments, message",
+    [
+        (("blur", "in", "out"), "what to hide"),
+        (("blur", "in", "in", "--faces"), "outside"),
+        (("blur", "in", "in/new", "--faces"), "outside"),
+        (("blur", "in/a.jpg", "in/a.jpg", "--faces", "--overwrite"), "would be replaced"),
+        (("reframe", "in/a.jpg", "in/a.jpg", "--overwrite"), "would be replaced"),
+        (("blur", "in/a.jpg", "x.txt", "--faces"), "extension"),
+        (("blur", "in/a.jpg", "out", "--faces"), "file name"),
+        (("remove-background", "in/a.jpg", "x.jpg"), "transparency"),
+        (("upscale", "x.png", "x.jpg"), "does not exist"),
+        (("reframe", "in", "out"), "not a video"),
+        (("blur", "in/a.jpg", "x.mp4", "--faces"), "extension"),
+        (("blur", "in", "out", "--faces", "--sliced"), "needs --objects"),
+        (("blur", "in", "out", "--find", "glove", "--sliced"), "needs --objects"),
+        (("check", "in/a.jpg"), "not a folder"),
+    ],
+)
 def test_mistakes_are_explained_and_change_nothing(photos, one_face, capsys, arguments, message):
     before = sorted(photos.rglob("*"))
     assert run(photos, *arguments) == 1
@@ -95,10 +98,16 @@ def test_a_result_never_lands_on_another_original(tmp_path, one_face, capsys):
     assert "original" in capsys.readouterr().err and not (tmp_path / "a.png").exists()
 
 
-@pytest.mark.parametrize("option", [
-    ("erase", "--objects", "persn"), ("erase", "--objects", ","), ("blur", "--find", ","),
-    ("remove-background", "--background", "wite"),
-    ("reframe", "--size", "big")])
+@pytest.mark.parametrize(
+    "option",
+    [
+        ("erase", "--objects", "persn"),
+        ("erase", "--objects", ","),
+        ("blur", "--find", ","),
+        ("remove-background", "--background", "wite"),
+        ("reframe", "--size", "big"),
+    ],
+)
 def test_wrong_values_stop_before_the_first_photo(photos, capsys, option):
     with pytest.raises(SystemExit):
         run(photos, option[0], "in", "out", *option[1:])
@@ -122,9 +131,14 @@ def test_convert_one_photo_into_a_folder(photos, capsys):
     assert "1 skipped" in capsys.readouterr().out and Image.open(photos / "out" / "a.webp").format == "WEBP"
 
 
-@pytest.mark.parametrize("arguments, message", [
-    (("in/a.jpg", "in"), "would be replaced"), (("in/a.jpg", "x.png"), "must be a folder"),
-    (("in", "in/new"), "outside")])
+@pytest.mark.parametrize(
+    "arguments, message",
+    [
+        (("in/a.jpg", "in"), "would be replaced"),
+        (("in/a.jpg", "x.png"), "must be a folder"),
+        (("in", "in/new"), "outside"),
+    ],
+)
 def test_convert_never_replaces_an_original(photos, capsys, arguments, message):
     before = sorted(photos.rglob("*"))
     assert cli.main(["convert", *(str(photos / a) for a in arguments), "--to", "jpg", "--overwrite"]) == 1
@@ -205,7 +219,7 @@ def clip(tmp_path):
             container.mux(video.encode(frame))
         tone = (np.sin(np.arange(96_000) / 8) / 4).astype(np.float32)
         for start in range(0, 96_000, 1024):
-            frame = av.AudioFrame.from_ndarray(tone[None, start:start + 1024], "fltp", "mono")
+            frame = av.AudioFrame.from_ndarray(tone[None, start : start + 1024], "fltp", "mono")
             frame.sample_rate, frame.pts = 48_000, start
             container.mux(audio.encode(frame))
         container.mux(video.encode())
@@ -220,7 +234,7 @@ def faces_in(monkeypatch, frames, fail_at=None):
     def detect_faces(photo, min_score=0.6):
         if len(asked) == fail_at:
             raise ValueError("the model broke")
-        boxes = np.array([[16, 16, 48, 32]], float)[:int(len(asked) in frames)]
+        boxes = np.array([[16, 16, 48, 32]], float)[: int(len(asked) in frames)]
         asked.append(min_score)
         return ims.Detections(boxes, np.ones(len(boxes)), ["face"] * len(boxes))
 
@@ -257,8 +271,9 @@ def test_a_video_result_is_replaced_only_when_asked_and_never_by_half_of_one(cli
     assert out.read_bytes() == b"mine" and sorted(p.name for p in clip.parent.iterdir()) == ["in.mp4", "safe.mp4"]
 
 
-@pytest.mark.parametrize("output, message", [
-    ("in.mp4", "would be replaced"), ("safe.png", "must end in"), (".", "file name")])
+@pytest.mark.parametrize(
+    "output, message", [("in.mp4", "would be replaced"), ("safe.png", "must end in"), (".", "file name")]
+)
 def test_a_wrong_video_output_stops_before_the_video_is_searched(clip, monkeypatch, capsys, output, message):
     asked, before = faces_in(monkeypatch, {0}), clip.read_bytes()
     assert cli.main(["blur", str(clip), str(clip.parent / output), "--faces", "--overwrite"]) == 1

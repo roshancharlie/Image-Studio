@@ -29,20 +29,23 @@ def test_paths_give_the_frames_and_ground_points():
     assert found[2][0].tolist() == [2] and found[2][1].tolist() == [[5, 90]]
 
 
-@pytest.mark.parametrize("points, expected", [
-    ([(50, 80), (50, 120)], (1, 0)),
-    ([(50, 120), (50, 80)], (0, 1)),
-    ([(50, 80), (50, 120), (50, 80)], (1, 1)),
-    ([(50, 80), (50, 100), (50, 120)], (1, 0)),  # exactly on the line in between
-    ([(50, 80), (50, 100), (50, 80)], (0, 0)),  # touches it and goes back
-    ([(50, 80), None, None, (50, 120)], (1, 0)),  # missed while it crossed
-    ([(50, 80)], (0, 0)),  # seen once
-    ([(50, 80)] + [(50, 98), (50, 102)] * 9, (0, 0)),  # stands on the line and shakes
-    ([(50, 80)] + [(50, 98), (50, 102)] * 9 + [(50, 120)], (1, 0)),  # and then goes on
-    ([(250, 80), (250, 120)], (0, 0)),  # past the end of the line
-    ([(250, 80), (250, 120), (50, 120), (50, 80)], (0, 1)),  # around the end, then back across
-    ([(150, 80), (150, 98), (250, 98), (250, 120)], (0, 0)),  # follows the line and passes its end
-])
+@pytest.mark.parametrize(
+    "points, expected",
+    [
+        ([(50, 80), (50, 120)], (1, 0)),
+        ([(50, 120), (50, 80)], (0, 1)),
+        ([(50, 80), (50, 120), (50, 80)], (1, 1)),
+        ([(50, 80), (50, 100), (50, 120)], (1, 0)),  # exactly on the line in between
+        ([(50, 80), (50, 100), (50, 80)], (0, 0)),  # touches it and goes back
+        ([(50, 80), None, None, (50, 120)], (1, 0)),  # missed while it crossed
+        ([(50, 80)], (0, 0)),  # seen once
+        ([(50, 80)] + [(50, 98), (50, 102)] * 9, (0, 0)),  # stands on the line and shakes
+        ([(50, 80)] + [(50, 98), (50, 102)] * 9 + [(50, 120)], (1, 0)),  # and then goes on
+        ([(250, 80), (250, 120)], (0, 0)),  # past the end of the line
+        ([(250, 80), (250, 120), (50, 120), (50, 80)], (0, 1)),  # around the end, then back across
+        ([(150, 80), (150, 98), (250, 98), (250, 120)], (0, 0)),  # follows the line and passes its end
+    ],
+)
 def test_crossings(points, expected):
     assert count_crossings(walk(*points), *LINE) == expected
 
@@ -56,8 +59,12 @@ def test_crossings_of_several_objects_and_a_swapped_line():
 
 def test_crossings_list_the_id_frame_and_direction():
     tracks = [
-        frame((1, 50, 80), (2, 90, 130)), frame((1, 50, 102)), frame(),  # 1 is on the line, then missed
-        frame((2, 90, 70)), frame((1, 50, 120)), frame((1, 50, 80)),
+        frame((1, 50, 80), (2, 90, 130)),
+        frame((1, 50, 102)),
+        frame(),  # 1 is on the line, then missed
+        frame((2, 90, 70)),
+        frame((1, 50, 120)),
+        frame((1, 50, 80)),
     ]
 
     assert crossings(iter(tracks), *LINE) == [(2, 3, False), (1, 4, True), (1, 5, False)]
@@ -75,10 +82,13 @@ def test_crossings_by_class():
     assert tuple(map(sum, zip(*found.values()))) == count_crossings(tracks, *LINE)
 
 
-@pytest.mark.parametrize("labels, expected", [
-    (["car", "truck", "car"], "car"),  # not the label it had while crossing
-    (["truck", "car"], "truck"),  # a tie: the one seen first
-])
+@pytest.mark.parametrize(
+    "labels, expected",
+    [
+        (["car", "truck", "car"], "car"),  # not the label it had while crossing
+        (["truck", "car"], "truck"),  # a tie: the one seen first
+    ],
+)
 def test_a_changing_label_is_one_object(labels, expected):
     tracks = [frame((7, 50, y), labels=[label]) for y, label in zip((80, 120, 130), labels)]
 
@@ -93,13 +103,16 @@ def test_zone_lists_the_ids_inside_for_each_frame():
     assert [ids.tolist() for ids in in_zone([frame((1, 50, 50), (2, 5, 50))], notched)] == [[2]]
 
 
-@pytest.mark.parametrize("points, seconds", [
-    ([(50, 50)] * 4, {7: 2.5}),  # the times are uneven, as phones film
-    ([(50, 50), None, None, (50, 50)], {7: 2.5}),  # missed, but inside before and after
-    ([(50, 50), None, None, (150, 50)], {7: 0}),  # left at an unknown moment
-    ([(50, 50), (50, 50), (150, 50), (50, 50)], {7: 0.1}),  # came back, but was only seen once
-    ([(150, 50)] * 4, {}),
-])
+@pytest.mark.parametrize(
+    "points, seconds",
+    [
+        ([(50, 50)] * 4, {7: 2.5}),  # the times are uneven, as phones film
+        ([(50, 50), None, None, (50, 50)], {7: 2.5}),  # missed, but inside before and after
+        ([(50, 50), None, None, (150, 50)], {7: 0}),  # left at an unknown moment
+        ([(50, 50), (50, 50), (150, 50), (50, 50)], {7: 0.1}),  # came back, but was only seen once
+        ([(150, 50)] * 4, {}),
+    ],
+)
 def test_time_in_zone(points, seconds):
     assert time_in_zone(walk(*points), SQUARE, [0, 0.1, 2, 2.5]) == pytest.approx(seconds)
 
@@ -118,11 +131,14 @@ def test_heatmap_is_hottest_where_an_object_stood():
     assert (np.asarray(heatmap(grey, [frame()])) == 128).all()
 
 
-@pytest.mark.parametrize("wait, frames, seconds", [
-    (1, [1, 2, 4, 5, 9], 2),
-    (2, [1, 2, 3, 4, 5], 4),  # out at 3 and in at 9 did not last
-    (3, [], None),  # it was never inside three times in a row
-])
+@pytest.mark.parametrize(
+    "wait, frames, seconds",
+    [
+        (1, [1, 2, 4, 5, 9], 2),
+        (2, [1, 2, 3, 4, 5], 4),  # out at 3 and in at 9 did not last
+        (3, [], None),  # it was never inside three times in a row
+    ],
+)
 def test_zone_waits_until_a_change_lasts(wait, frames, seconds):
     out, inside = (50, 105), (50, 95)
     tracks = walk(out, inside, inside, out, inside, inside, None, out, out, inside)  # missed at 6
@@ -141,8 +157,13 @@ def test_nothing_found():
 
 def test_mistakes_are_explained():
     untracked = [Detections(np.empty((0, 4)), np.empty(0), [])]
-    for call in (paths, lambda t: crossings(t, *LINE), lambda t: count_crossings(t, *LINE),
-                 lambda t: count_crossings(t, *LINE, by_class=True), lambda t: in_zone(t, SQUARE)):
+    for call in (
+        paths,
+        lambda t: crossings(t, *LINE),
+        lambda t: count_crossings(t, *LINE),
+        lambda t: count_crossings(t, *LINE, by_class=True),
+        lambda t: in_zone(t, SQUARE),
+    ):
         with pytest.raises(ValueError, match="track"):
             call(untracked)
     for line in (((5, 5), (5, 5)), ((0, 0), (1, float("nan"))), (1, 2), ((0, 0), (1, 2, 3))):

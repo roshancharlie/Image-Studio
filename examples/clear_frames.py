@@ -1,4 +1,5 @@
 """Save the sharpest frame of every second of a video: python examples/clear_frames.py clip.mp4 frames"""
+
 import sys
 from itertools import groupby
 from pathlib import Path

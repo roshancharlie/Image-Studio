@@ -1,4 +1,5 @@
 """Score labels the caller writes against an image: CLIP ViT-B/32 (light) or SigLIP 2 base (heavy)."""
+
 import json
 import re
 import unicodedata
@@ -117,7 +118,7 @@ def _clip_vocabulary() -> tuple[dict[str, int], dict[tuple[str, str], int], list
     to_char = [""] * 256
     for byte, char in zip(byte_order, byte_chars):
         to_char[byte] = char
-    lines = fetch("clip-merges").read_text("utf-8").split("\n")[1:49152 - 256 - 2 + 1]
+    lines = fetch("clip-merges").read_text("utf-8").split("\n")[1 : 49152 - 256 - 2 + 1]
     merges = [tuple(line.split()) for line in lines]
     words = byte_chars + [c + "</w>" for c in byte_chars] + ["".join(pair) for pair in merges]
     return {word: i for i, word in enumerate(words)}, {pair: i for i, pair in enumerate(merges)}, to_char
@@ -157,5 +158,5 @@ def _merge(parts: list[str], ranks: dict[tuple[str, str], int]) -> list[str]:
         rank, i = min((ranks.get(pair, len(ranks)), i) for i, pair in enumerate(zip(parts, parts[1:])))
         if rank == len(ranks):
             break
-        parts[i:i + 2] = [parts[i] + parts[i + 1]]
+        parts[i : i + 2] = [parts[i] + parts[i + 1]]
     return parts

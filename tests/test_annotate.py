@@ -46,17 +46,23 @@ def test_to_review():
 def objects(*items):
     """Each item is (label, left, score), a box of 10 x 10 pixels."""
     boxes = [(left, 0, left + 10, 10) for _, left, _ in items]
-    return ims.Detections(np.array(boxes, float).reshape(-1, 4), np.array([score for *_, score in items], float),
-                          [label for label, *_ in items])
+    return ims.Detections(
+        np.array(boxes, float).reshape(-1, 4),
+        np.array([score for *_, score in items], float),
+        [label for label, *_ in items],
+    )
 
 
-@pytest.mark.parametrize("labels, expected", [
-    ([("dog", 0, 0.9), ("dog", 50, 0.8)], (2, 0, 0)),
-    ([("dog", 5, 0.9)], (0, 1, 2)),  # overlaps by a third
-    ([("cat", 0, 0.9)], (0, 0, 2)),  # another class
-    ([("dog", 0, 0.9), ("dog", 1, 0.8)], (1, 1, 1)),  # two boxes on one dog
-    ([], (0, 0, 2)),
-])
+@pytest.mark.parametrize(
+    "labels, expected",
+    [
+        ([("dog", 0, 0.9), ("dog", 50, 0.8)], (2, 0, 0)),
+        ([("dog", 5, 0.9)], (0, 1, 2)),  # overlaps by a third
+        ([("cat", 0, 0.9)], (0, 0, 2)),  # another class
+        ([("dog", 0, 0.9), ("dog", 1, 0.8)], (1, 1, 1)),  # two boxes on one dog
+        ([], (0, 0, 2)),
+    ],
+)
 def test_compare(labels, expected):
     scores = ims.compare({"a": objects(*labels)}, {"a": objects(("dog", 0, 1), ("dog", 50, 1))})
     assert scores.pop("dog") == expected
@@ -97,10 +103,21 @@ def test_check_labels(tmp_path):
 
     labels = {
         # On the edges, a rounding step past them, small, two classes on one object, overlapping neighbours.
-        "good.jpg": boxes(("dog", (-0.5, 0, 100.5, 80)), ("dog", (10, 10, 12, 12)), ("dog", (20, 20, 60, 60)),
-                          ("cat", (20, 20, 60, 60)), ("dog", (28, 20, 68, 60))),
-        "bad.jpg": boxes(("dog", (-3, 0, 50, 50)), ("cat", (10, 10, 11, 50)), ("cat", (10, 10, np.nan, 50)),
-                         ("owl", (20, 20, 60, 60)), ("owl", (21, 20, 61, 59)), ("fox", (90, 70, 200, 70))),
+        "good.jpg": boxes(
+            ("dog", (-0.5, 0, 100.5, 80)),
+            ("dog", (10, 10, 12, 12)),
+            ("dog", (20, 20, 60, 60)),
+            ("cat", (20, 20, 60, 60)),
+            ("dog", (28, 20, 68, 60)),
+        ),
+        "bad.jpg": boxes(
+            ("dog", (-3, 0, 50, 50)),
+            ("cat", (10, 10, 11, 50)),
+            ("cat", (10, 10, np.nan, 50)),
+            ("owl", (20, 20, 60, 60)),
+            ("owl", (21, 20, 61, 59)),
+            ("fox", (90, 70, 200, 70)),
+        ),
         "empty.jpg": NOTHING,
         "cut.jpg": NOTHING,
         "gone.jpg": NOTHING,
@@ -108,9 +125,14 @@ def test_check_labels(tmp_path):
     found = ims.check_labels(labels, tmp_path)
     assert found.pop("cut.jpg")[0].startswith("unreadable: ")
     assert found == {
-        "bad.jpg": ["box 0 (dog): outside the picture", "box 1 (cat): empty or tiny", "box 2 (cat): empty or tiny",
-                    "box 4 (owl): same object as box 3", "box 5 (fox): outside the picture",
-                    "box 5 (fox): empty or tiny"],
+        "bad.jpg": [
+            "box 0 (dog): outside the picture",
+            "box 1 (cat): empty or tiny",
+            "box 2 (cat): empty or tiny",
+            "box 4 (owl): same object as box 3",
+            "box 5 (fox): outside the picture",
+            "box 5 (fox): empty or tiny",
+        ],
         "gone.jpg": ["missing"],
     }
 
@@ -141,8 +163,10 @@ def test_split_balances_classes_from_the_rarest(monkeypatch):
     module = importlib.import_module("image_studio.annotate")
     monkeypatch.setattr(module, "fingerprints", lambda path: prints[path.name])
     wanted = {"fox": range(0, 100, 10), "owl": range(5, 100, 5)}  # 10 and 19 images, 9 of them with both
-    labels = {name: ims.Detections(np.zeros((0, 4)), np.zeros(0), [c for c, have in wanted.items() if i in have])
-              for i, name in enumerate(names)}
+    labels = {
+        name: ims.Detections(np.zeros((0, 4)), np.zeros(0), [c for c, have in wanted.items() if i in have])
+        for i, name in enumerate(names)
+    }
     for seed in range(20):
         parts = ims.split(labels, "", seed=seed)
         assert [len(part) for part in parts.values()] == [80, 10, 10]
@@ -183,8 +207,14 @@ def test_draw_marks_the_box_edge_only():
 @pytest.mark.parametrize("ids", [None, np.arange(5)])
 def test_draw_labels_make_room_only_without_ids(monkeypatch, ids):
     painted, paint = [], ImageDraw.ImageDraw.rectangle
-    monkeypatch.setattr(ImageDraw.ImageDraw, "rectangle", lambda pen, place, fill=None, **rest: (
-        painted.append(place) if fill else None, paint(pen, place, fill, **rest)))
+    monkeypatch.setattr(
+        ImageDraw.ImageDraw,
+        "rectangle",
+        lambda pen, place, fill=None, **rest: (
+            painted.append(place) if fill else None,
+            paint(pen, place, fill, **rest),
+        ),
+    )
     boxes = np.array([[100.0, 100, 300, 200]] * 4 + [[360, 0, 399, 20]])
 
     ims.draw(Image.new("RGB", (400, 300)), ims.Detections(boxes, np.linspace(0.9, 0.5, 5), ["dog"] * 5, ids))

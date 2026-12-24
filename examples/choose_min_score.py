@@ -1,4 +1,5 @@
 """Find the best min_score for your photos: python examples/choose_min_score.py photos corrected.json"""
+
 import sys
 
 import image_studio as ims

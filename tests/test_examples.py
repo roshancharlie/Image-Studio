@@ -12,8 +12,11 @@ EXAMPLES = sorted(Path(__file__).parents[1].joinpath("examples").glob("*.py"))
 
 @pytest.mark.parametrize("path", EXAMPLES, ids=lambda path: path.name)
 def test_example_uses_what_exists_and_explains_itself(path, monkeypatch):
-    names = {node.attr for node in ast.walk(ast.parse(path.read_text("utf-8")))
-             if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id == "ims"}
+    names = {
+        node.attr
+        for node in ast.walk(ast.parse(path.read_text("utf-8")))
+        if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id == "ims"
+    }
     assert names and names <= set(ims.__all__)
 
     monkeypatch.setattr(sys, "argv", [str(path)])

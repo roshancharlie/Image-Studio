@@ -1,4 +1,5 @@
 """Black out e-mail addresses and phone numbers in a screenshot: python examples/hide_text.py screen.png safe.png"""
+
 import re
 import sys
 

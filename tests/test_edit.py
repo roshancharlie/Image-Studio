@@ -18,7 +18,11 @@ def private_jpeg():
     exif.get_ifd(0x8825)[1] = "N"
     buffer = io.BytesIO()
     Image.new("RGB", (40, 30), "red").save(
-        buffer, "JPEG", exif=exif, comment=b"secret comment", xmp=b"<x>secret xmp</x>",
+        buffer,
+        "JPEG",
+        exif=exif,
+        comment=b"secret comment",
+        xmp=b"<x>secret xmp</x>",
         icc_profile=ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB")).tobytes(),
     )
     return buffer.getvalue()
@@ -136,9 +140,15 @@ def test_adjust_contrast_and_sharpness():
     assert edge(0) < edge(1) == 80 < edge(2)
 
 
-@pytest.mark.parametrize("position, corner", [
-    ("top-left", (0, 0)), ("top-right", (1, 0)), ("bottom-left", (0, 1)), ("bottom-right", (1, 1)),
-])
+@pytest.mark.parametrize(
+    "position, corner",
+    [
+        ("top-left", (0, 0)),
+        ("top-right", (1, 0)),
+        ("bottom-left", (0, 1)),
+        ("bottom-right", (1, 1)),
+    ],
+)
 @pytest.mark.parametrize("mark", [{"text": "Hi"}, {"logo": Image.new("RGB", (50, 50), "white")}])
 def test_watermark_only_touches_its_corner(position, corner, mark):
     photo = Image.new("RGB", (400, 200), "blue")
@@ -163,9 +173,15 @@ def test_watermark_rejects_bad_arguments(arguments):
         ims.watermark(Image.new("RGB", (100, 100)), **arguments)
 
 
-@pytest.mark.parametrize("mode, border", [
-    ("RGB", "white"), ("RGB", (3, 90, 200)), ("RGBA", (255, 0, 0, 0)), ("RGBA", (0, 0, 0, 255)),
-])
+@pytest.mark.parametrize(
+    "mode, border",
+    [
+        ("RGB", "white"),
+        ("RGB", (3, 90, 200)),
+        ("RGBA", (255, 0, 0, 0)),
+        ("RGBA", (0, 0, 0, 255)),
+    ],
+)
 def test_trim_removes_a_plain_border(mode, border):
     photo = Image.new(mode, (80, 60), border)
     photo.paste((120, 130, 10), (12, 7, 50, 41))
@@ -198,7 +214,7 @@ def test_huge_pictures_are_refused_from_the_header_and_large_ones_are_not(tmp_pa
         Image.new("RGB", (16, 16)).save(tmp_path / "a.jpg")
         data = bytearray((tmp_path / "a.jpg").read_bytes())
         start = data.index(b"\xff\xc0") + 5
-        data[start:start + 4] = height.to_bytes(2) + width.to_bytes(2)
+        data[start : start + 4] = height.to_bytes(2) + width.to_bytes(2)
         (tmp_path / "a.jpg").write_bytes(data)
         return tmp_path / "a.jpg"
 

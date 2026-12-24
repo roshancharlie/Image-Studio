@@ -44,8 +44,15 @@ def test_coco_there_and_back(photos, tmp_path):
     assert train["categories"] == val["categories"] == [{"id": 1, "name": "dog"}, {"id": 2, "name": "traffic light"}]
     assert val["images"] == [{"id": 1, "file_name": "sub/b.jpg", "width": 200, "height": 100}]
     assert val["annotations"][0] == {
-        "id": 1, "image_id": 1, "category_id": 1, "bbox": [20, 10, 40, 80], "area": 3200, "iscrowd": 0,
-        "segmentation": [], "score": 0.9}
+        "id": 1,
+        "image_id": 1,
+        "category_id": 1,
+        "bbox": [20, 10, 40, 80],
+        "area": 3200,
+        "iscrowd": 0,
+        "segmentation": [],
+        "score": 0.9,
+    }
 
 
 def test_coco_does_not_overwrite_corrected_labels(photos, tmp_path):
@@ -96,6 +103,7 @@ def test_coco_outlines_there_and_back(photos, tmp_path):
 
 def test_coco_outlines_from_other_tools(tmp_path):
     """Masks follow their boxes when sorted by score. Empty or missing outlines give no masks."""
+
     def item(image, score, segmentation=None):
         extra = {} if segmentation is None else {"segmentation": segmentation}
         return {"image_id": image, "category_id": 1, "bbox": [0, 0, 1, 1], "score": score, **extra}
@@ -105,8 +113,11 @@ def test_coco_outlines_from_other_tools(tmp_path):
     annotations = [item(1, 0.2, top), item(1, 0.9, bottom)]
     for image, other in enumerate(others, 2):
         annotations += [item(image, 0.9, top), item(image, 0.5, other)]
-    data = {"images": [{"id": i, "file_name": f"{i}.jpg"} for i in range(1, 5)], "annotations": annotations,
-            "categories": [{"id": 1, "name": "dog"}]}
+    data = {
+        "images": [{"id": i, "file_name": f"{i}.jpg"} for i in range(1, 5)],
+        "annotations": annotations,
+        "categories": [{"id": 1, "name": "dog"}],
+    }
     (tmp_path / "labels.json").write_text(json.dumps(data))
     labels = ims.read_coco(tmp_path / "labels.json", masks=True)
     assert [np.argwhere(mask).tolist() for mask in labels["1.jpg"].masks] == [[[1, 2]], [[0, 0]]]
@@ -120,10 +131,14 @@ def test_coco_outlines_from_other_tools(tmp_path):
 
 def outlines(tmp_path, *segmentations, height=8, width=9):
     """A COCO file with one image that has these outlines."""
-    data = {"images": [{"id": 1, "file_name": "a.jpg", "height": height, "width": width}],
-            "categories": [{"id": 1, "name": "dog"}],
-            "annotations": [{"image_id": 1, "category_id": 1, "bbox": [0, 0, 1, 1], "segmentation": segmentation}
-                            for segmentation in segmentations]}
+    data = {
+        "images": [{"id": 1, "file_name": "a.jpg", "height": height, "width": width}],
+        "categories": [{"id": 1, "name": "dog"}],
+        "annotations": [
+            {"image_id": 1, "category_id": 1, "bbox": [0, 0, 1, 1], "segmentation": segmentation}
+            for segmentation in segmentations
+        ],
+    }
     (tmp_path / "labels.json").write_text(json.dumps(data))
     return tmp_path / "labels.json"
 
@@ -152,16 +167,31 @@ def test_coco_compressed_outlines(tmp_path):
     np.testing.assert_array_equal(text, plain)
 
 
-@pytest.mark.parametrize("segmentation", [
-    [[0, 0, 4, 0, 4, 4, 0]], [[0, 0, 4, 4]], [[0, 0, 4, 0, float("nan"), 4]], [[0, 0, 4, 0, 1e300, 4]], [0, 0, 4, 0],
-    [["0", "0", "4", "0", "4", "4"]],
-    {"size": [8, 9], "counts": "3X12mNb0"}, {"size": [8, 9], "counts": "3X"}, {"size": [8, 9], "counts": "3 "},
-    {"size": [8, 9], "counts": "o" * 100}, {"size": [8, 9], "counts": [73, -1]}, {"size": [8, 9], "counts": [72.0]},
-    {"size": [8, 9], "counts": [2**63, 2**63, 72]}, {"size": [9, 8], "counts": [1000000, 72]},
-    {"size": [8, 9]}, {"counts": [72]},
-    {"size": [8, 9], "counts": 72}, {"size": [8, 9], "counts": [[72]]}, {"size": [8, 9], "counts": [1, [71]]},
-    [[[0, 0], [1, 1, 2], [3, 3], 4, 5, 6]],
-])
+@pytest.mark.parametrize(
+    "segmentation",
+    [
+        [[0, 0, 4, 0, 4, 4, 0]],
+        [[0, 0, 4, 4]],
+        [[0, 0, 4, 0, float("nan"), 4]],
+        [[0, 0, 4, 0, 1e300, 4]],
+        [0, 0, 4, 0],
+        [["0", "0", "4", "0", "4", "4"]],
+        {"size": [8, 9], "counts": "3X12mNb0"},
+        {"size": [8, 9], "counts": "3X"},
+        {"size": [8, 9], "counts": "3 "},
+        {"size": [8, 9], "counts": "o" * 100},
+        {"size": [8, 9], "counts": [73, -1]},
+        {"size": [8, 9], "counts": [72.0]},
+        {"size": [8, 9], "counts": [2**63, 2**63, 72]},
+        {"size": [9, 8], "counts": [1000000, 72]},
+        {"size": [8, 9]},
+        {"counts": [72]},
+        {"size": [8, 9], "counts": 72},
+        {"size": [8, 9], "counts": [[72]]},
+        {"size": [8, 9], "counts": [1, [71]]},
+        [[[0, 0], [1, 1, 2], [3, 3], 4, 5, 6]],
+    ],
+)
 def test_coco_refuses_damaged_outlines(tmp_path, segmentation):
     path = outlines(tmp_path, segmentation)
     assert ims.read_coco(path)["a.jpg"].masks is None  # boxes alone can still be read
@@ -183,9 +213,12 @@ def test_yolo_there_and_back(photos, tmp_path):
     ims.write_yolo({**parts, "test": {}}, folder, out)
 
     assert (out / "data.yaml").read_text() == (
-        'train: images/train\nval: images/val\nnames: ["dog", "traffic light"]\n')
+        'train: images/train\nval: images/val\nnames: ["dog", "traffic light"]\n'
+    )
     assert (out / "labels/val/sub/b.txt").read_text().splitlines() == [
-        "0 0.200000 0.500000 0.200000 0.800000", "1 0.750000 0.250000 0.500000 0.500000"]
+        "0 0.200000 0.500000 0.200000 0.800000",
+        "1 0.750000 0.250000 0.500000 0.500000",
+    ]
     assert (out / "labels/val/empty.txt").read_text() == ""
     assert (out / "images/val/sub/b.jpg").read_bytes() == (folder / "sub/b.jpg").read_bytes()
 
@@ -218,13 +251,16 @@ def test_yolo_refuses_what_would_lose_or_misplace_files(photos, tmp_path):
         ims.write_yolo(parts, folder, out)
 
 
-@pytest.mark.parametrize("text", [
-    "names: ['driver''s dog', \"traffic light\",\n  cat]\nnc: 3",
-    "nc: 3\nnames:\n  0: driver's dog\n  1: traffic light  # comment\n\n  2: 'cat'\ntrain: x",
-    "names:\n- driver's dog\n- traffic light\n- cat\nval: y",
-    "names: [driver's dog, traffic light, cat]",
-    None,
-])
+@pytest.mark.parametrize(
+    "text",
+    [
+        "names: ['driver''s dog', \"traffic light\",\n  cat]\nnc: 3",
+        "nc: 3\nnames:\n  0: driver's dog\n  1: traffic light  # comment\n\n  2: 'cat'\ntrain: x",
+        "names:\n- driver's dog\n- traffic light\n- cat\nval: y",
+        "names: [driver's dog, traffic light, cat]",
+        None,
+    ],
+)
 def test_yolo_from_other_tools(tmp_path, text):
     """The usual ways to write data.yaml, the train/images layout, an outline, and an image without a label file."""
     for folder in ("train/images", "train/labels", "previews"):

@@ -1,4 +1,5 @@
 """Turn a wide video into a tall or square one with a crop that follows the people in it."""
+
 from bisect import bisect
 from collections.abc import Iterator
 from os import PathLike
@@ -122,6 +123,6 @@ def _soften(times: np.ndarray, places: np.ndarray) -> tuple[np.ndarray, np.ndarr
     reach = 3 * _SOFTEN
     fine = np.arange(times[0] - reach, times[-1] + 2 * reach, 0.05)
     side = np.arange(-reach, reach + 0.01, 0.05)
-    blur = np.exp(-(side / _SOFTEN) ** 2 / 2)
+    blur = np.exp(-((side / _SOFTEN) ** 2) / 2)
     padded = np.pad(np.interp(fine, times, places), len(side) // 2, mode="edge")
     return fine, np.convolve(padded, blur / blur.sum(), mode="valid")

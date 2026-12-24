@@ -1,4 +1,5 @@
 """Open any supported input, and bring it to plain sRGB."""
+
 import io
 import re
 from os import PathLike
@@ -37,8 +38,8 @@ def _open(source: str | PathLike | bytes) -> Image.Image:
         else:
             with open(source, "rb") as file:
                 name, header = f"{str(source)!r}: ", file.read(256)
-        brands = header[8:min(int.from_bytes(header[:4]), len(header))]
-        is_heic = header[4:8] == b"ftyp" and any(brands[i:i + 4] in _HEIC for i in range(0, len(brands), 4))
+        brands = header[8 : min(int.from_bytes(header[:4]), len(header))]
+        is_heic = header[4:8] == b"ftyp" and any(brands[i : i + 4] in _HEIC for i in range(0, len(brands), 4))
         if not is_heic or "HEIF" in Image.OPEN:  # with a HEIF opener registered, the file is damaged
             raise
         raise UnidentifiedImageError(
@@ -130,6 +131,7 @@ def text_image(
     text: str, box: tuple[int, int], font: str | PathLike | None, outline: str | tuple | None = "black"
 ) -> Image.Image:
     """White text on a transparent image as large as fits in `box`, with an outline unless `outline` is None."""
+
     def measure(size):
         face = ImageFont.truetype(font, size) if font else ImageFont.load_default(size)
         stroke = max(1, round(size / 25)) if outline else 0

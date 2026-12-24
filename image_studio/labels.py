@@ -2,6 +2,7 @@
 
 Boxes always belong to the upright image, as `load` returns it.
 """
+
 import json
 import re
 import shutil
@@ -16,7 +17,7 @@ from .detect import Detections
 from .image import image_names, upright_size
 
 # A value in data.yaml: in double quotes, in single quotes, or plain.
-_VALUE = r'''"(?:[^"\\]|\\.)*"|'(?:[^']|'')*'|[^\s,\[\]{}"'#][^,\[\]{}\n#]*'''
+_VALUE = r""""(?:[^"\\]|\\.)*"|'(?:[^']|'')*'|[^\s,\[\]{}"'#][^,\[\]{}\n#]*"""
 
 
 def write_coco(parts: dict[str, dict[str, Detections]], folder: str | PathLike, out: str | PathLike) -> None:
@@ -41,12 +42,18 @@ def write_coco(parts: dict[str, dict[str, Detections]], folder: str | PathLike, 
             for box, score, label, mask in zip(found.boxes, found.scores, found.labels, masks):
                 left, top, right, bottom = box.tolist()
                 sides = [round(n, 2) for n in (left, top, right - left, bottom - top)]
-                annotations.append({
-                    "id": len(annotations) + 1, "image_id": image_id, "category_id": numbers[label], "bbox": sides,
-                    "area": round(sides[2] * sides[3], 2) if mask is None else int(np.count_nonzero(mask)),
-                    "iscrowd": 0, "segmentation": [] if mask is None else _runs(mask),
-                    "score": round(float(score), 4),
-                })
+                annotations.append(
+                    {
+                        "id": len(annotations) + 1,
+                        "image_id": image_id,
+                        "category_id": numbers[label],
+                        "bbox": sides,
+                        "area": round(sides[2] * sides[3], 2) if mask is None else int(np.count_nonzero(mask)),
+                        "iscrowd": 0,
+                        "segmentation": [] if mask is None else _runs(mask),
+                        "score": round(float(score), 4),
+                    }
+                )
         categories = [{"id": number, "name": label} for label, number in numbers.items()]
         texts[path] = json.dumps({"images": images, "annotations": annotations, "categories": categories})
     Path(out).mkdir(parents=True, exist_ok=True)
@@ -161,8 +168,12 @@ def _masks(outlines: list, image: dict) -> np.ndarray:
         size = [image.get("height"), image.get("width")]
     # Checked before `zeros`, which would take any amount of memory. Pillow opens no image above twice its limit.
     limit = 2 * (Image.MAX_IMAGE_PIXELS or float("inf"))
-    if not (isinstance(size, list) and len(size) == 2 and all(isinstance(n, int) and n > 0 for n in size)
-            and size[0] * size[1] <= limit):
+    if not (
+        isinstance(size, list)
+        and len(size) == 2
+        and all(isinstance(n, int) and n > 0 for n in size)
+        and size[0] * size[1] <= limit
+    ):
         raise ValueError(f"{name!r}: outlines cannot be read for an image of height and width {size}")
     height, width = size
     masks = np.zeros((len(outlines), height, width), bool)
@@ -174,8 +185,12 @@ def _masks(outlines: list, image: dict) -> np.ndarray:
         counts = outline.get("counts")
         counts = _counts(counts) if isinstance(counts, str) else counts
         # Checked before `repeat`, for the same reason.
-        if not (outline.get("size") == size and isinstance(counts, list)
-                and all(isinstance(n, int) and n >= 0 for n in counts) and sum(counts) == height * width):
+        if not (
+            outline.get("size") == size
+            and isinstance(counts, list)
+            and all(isinstance(n, int) and n >= 0 for n in counts)
+            and sum(counts) == height * width
+        ):
             raise ValueError(f"{name!r}: the run-length data does not fit a {width} x {height} image")
         mask[:] = np.repeat(np.arange(len(counts)) % 2 == 1, counts).reshape(width, height).T
     return masks
@@ -184,8 +199,12 @@ def _masks(outlines: list, image: dict) -> np.ndarray:
 def _fill(mask: np.ndarray, points: list, name: str) -> None:
     """Add the pixels whose centre is inside the polygon [x1, y1, x2, y2, ...] to the mask."""
     # The bound also refuses NaN and infinity. Corners a little outside the image are usual.
-    if not (isinstance(points, list) and len(points) >= 6 and len(points) % 2 == 0
-            and all(isinstance(n, (int, float)) and abs(n) < 1e9 for n in points)):
+    if not (
+        isinstance(points, list)
+        and len(points) >= 6
+        and len(points) % 2 == 0
+        and all(isinstance(n, (int, float)) and abs(n) < 1e9 for n in points)
+    ):
         raise ValueError(f"{name!r}: a polygon needs 3 or more points, as numbers [x1, y1, x2, y2, ...]")
     height, width = mask.shape
     corners = np.array(points, float).reshape(-1, 2)

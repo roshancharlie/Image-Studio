@@ -25,6 +25,7 @@ def test_align_leaves_a_face_already_on_the_template_untouched():
 @pytest.fixture
 def colour_models(monkeypatch):
     """Every photo holds one face; a face's vector is its average colour, its quality the vector's length."""
+
     def faces(photo, min_score):
         eyes = 40 if photo.width >= 100 else 10
         five = identify._TEMPLATE * eyes / 35.2 + 5

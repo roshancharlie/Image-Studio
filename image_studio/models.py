@@ -1,4 +1,5 @@
 """Where each model comes from, how to download and load it once, and how to feed it an image."""
+
 import ctypes
 import hashlib
 import importlib.metadata
@@ -23,9 +24,7 @@ log = logging.getLogger(__name__)
 CACHE = Path.home() / ".cache" / "image-studio"
 
 _RELEASE = "https://github.com/danielgatis/rembg/releases/download/v0.0.0"
-_RF_DETR = (
-    "https://huggingface.co/PierreMarieCurie/rf-detr-onnx/resolve/94f91976449c187be38e649863e3dadecc312437"
-)
+_RF_DETR = "https://huggingface.co/PierreMarieCurie/rf-detr-onnx/resolve/94f91976449c187be38e649863e3dadecc312437"
 _OPENCV_ZOO = (
     "https://media.githubusercontent.com/media/opencv/opencv_zoo/26cc381e4d2594bb9f47a26eb8fd96c94a13660d/models"
 )
@@ -286,7 +285,7 @@ def _download(url: str, file, limits: str = "") -> None:
         stalled = 0 if file.tell() > start else stalled + 1
         if stalled == 5:
             raise OSError(f"Could not download {url}: {error}") from error
-        time.sleep(2 ** stalled)
+        time.sleep(2**stalled)
 
 
 def _hugging_face_token() -> str | None:
@@ -333,7 +332,10 @@ def _share_gpu_memory(onnxruntime) -> bool:
     where = onnxruntime.OrtMemoryInfo("Cuda", arena, 0, default)
     try:
         onnxruntime.create_and_register_allocator_v2(
-            "CUDAExecutionProvider", where, {}, onnxruntime.OrtArenaCfg({"arena_extend_strategy": 1})  # 1: exact sizes
+            "CUDAExecutionProvider",
+            where,
+            {},
+            onnxruntime.OrtArenaCfg({"arena_extend_strategy": 1}),  # 1: exact sizes
         )
         return True
     except RuntimeError as error:

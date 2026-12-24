@@ -1,4 +1,5 @@
 """Read text with PP-OCRv6: find the lines, straighten each one, then read it."""
+
 import math
 from dataclasses import dataclass
 from functools import lru_cache
@@ -30,6 +31,7 @@ _HEAVY = ("ppocr-det-medium", "ppocr-rec-medium")
 @dataclass
 class Text:
     """Item i of each field describes line i, in reading order: top to bottom, left to right, or by column."""
+
     boxes: np.ndarray  # (n, 4, 2): corners (x, y) clockwise from the top left, in pixels of the upright image
     texts: list[str]
     scores: np.ndarray  # (n,): 0 to 1, how sure the recognizer is of the line
@@ -125,9 +127,14 @@ def _hull(points: np.ndarray) -> np.ndarray:
     def half(sequence):
         chain = []
         for x, y in sequence:
-            while len(chain) >= 2 and (
-                (chain[-1][0] - chain[-2][0]) * (y - chain[-2][1]) - (chain[-1][1] - chain[-2][1]) * (x - chain[-2][0])
-            ) <= 0:
+            while (
+                len(chain) >= 2
+                and (
+                    (chain[-1][0] - chain[-2][0]) * (y - chain[-2][1])
+                    - (chain[-1][1] - chain[-2][1]) * (x - chain[-2][0])
+                )
+                <= 0
+            ):
                 chain.pop()
             chain.append((x, y))
         return chain[:-1]
@@ -148,7 +155,7 @@ def _mean_inside(chance: np.ndarray, box: np.ndarray) -> float:
     high = np.ceil(box.max(axis=0)).astype(int).clip(None, np.array(chance.shape[::-1]) - 1)
     mask = Image.new("1", tuple(high - low + 1))
     ImageDraw.Draw(mask).polygon([tuple(p) for p in box - low], fill=1)
-    return float(chance[low[1]:high[1] + 1, low[0]:high[0] + 1][np.asarray(mask)].mean())
+    return float(chance[low[1] : high[1] + 1, low[0] : high[0] + 1][np.asarray(mask)].mean())
 
 
 def _reading_order(boxes: np.ndarray) -> list[int]:
@@ -158,8 +165,11 @@ def _reading_order(boxes: np.ndarray) -> list[int]:
     order = sorted(range(len(boxes)), key=lambda i: (tops[i], lefts[i]))
     for i in range(1, len(order)):
         j = i
-        while j and abs(tops[order[j]] - tops[order[j - 1]]) < min(heights[order[j]], heights[order[j - 1]]) / 2 \
-                and lefts[order[j]] < lefts[order[j - 1]]:
+        while (
+            j
+            and abs(tops[order[j]] - tops[order[j - 1]]) < min(heights[order[j]], heights[order[j - 1]]) / 2
+            and lefts[order[j]] < lefts[order[j - 1]]
+        ):
             order[j - 1], order[j] = order[j], order[j - 1]
             j -= 1
     return order
@@ -227,7 +237,7 @@ def _recognize(lines: list[Image.Image], model: str, characters: str) -> tuple[l
     # Lines of similar length go together, so that little of each batch is padding.
     order = sorted(range(len(lines)), key=lambda i: lines[i].width / lines[i].height)
     for start in range(0, len(order), _BATCH):
-        group = order[start:start + _BATCH]
+        group = order[start : start + _BATCH]
         width = min(3200, int(_HEIGHT * max(320 / _HEIGHT, *(lines[i].width / lines[i].height for i in group))))
         pixels = np.zeros((len(group), 3, _HEIGHT, width), np.float32)  # padding is grey after normalizing
         for row, i in enumerate(group):

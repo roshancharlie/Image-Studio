@@ -52,7 +52,8 @@ def models(monkeypatch):
     def session(name):
         sure["loaded"].append(name)
         return SimpleNamespace(
-            get_inputs=lambda: [SimpleNamespace(name="x")], run=lambda names, inputs: nets[name](inputs["x"]))
+            get_inputs=lambda: [SimpleNamespace(name="x")], run=lambda names, inputs: nets[name](inputs["x"])
+        )
 
     monkeypatch.setattr(ocr, "session", session)
     return sure
@@ -75,11 +76,14 @@ def test_read_text_returns_lines_in_reading_order(models):
 def test_columns_are_read_one_after_the_other(tilt):
     def lines(left, top, *widths):
         return [(left, top + 30 * i, left + width, top + 30 * i + 20) for i, width in enumerate(widths)]
+
     page = [
         *lines(0, 0, 900),  # a heading across both columns
-        *lines(0, 60, 390, 400, 395, 380, 400, 120), *lines(450, 70, 400, 380, 400, 390),
+        *lines(0, 60, 390, 400, 395, 380, 400, 120),
+        *lines(450, 70, 400, 380, 400, 390),
         *lines(0, 270, 850),
-        *lines(0, 330, 400, 390), *lines(450, 330, 380),
+        *lines(0, 330, 400, 390),
+        *lines(450, 330, 380),
     ]
     corners = np.array(page, float)[:, [0, 1, 2, 1, 2, 3, 0, 3]].reshape(-1, 4, 2)
     corners = corners @ np.array([[np.cos(tilt), np.sin(tilt)], [-np.sin(tilt), np.cos(tilt)]])
@@ -113,19 +117,25 @@ def test_read_text_reads_devanagari_with_its_own_model(models):
         ims.read_text(Image.new("RGB", (640, 320)), script="hindi")
 
 
-@pytest.mark.parametrize("arguments, loaded", [
-    ({}, ["ppocr-det", "ppocr-rec"]),
-    ({"quality": "heavy"}, ["ppocr-det-medium", "ppocr-rec-medium"]),
-])
+@pytest.mark.parametrize(
+    "arguments, loaded",
+    [
+        ({}, ["ppocr-det", "ppocr-rec"]),
+        ({"quality": "heavy"}, ["ppocr-det-medium", "ppocr-rec-medium"]),
+    ],
+)
 def test_quality_chooses_both_models(models, arguments, loaded):
     assert ims.read_text(Image.new("RGB", (640, 320)), **arguments).texts == ["Hello"] * 3
     assert models["loaded"] == loaded
 
 
-@pytest.mark.parametrize("arguments, message", [
-    ({"quality": "medium"}, "quality must be"),
-    ({"quality": "heavy", "script": "devanagari"}, 'needs script="default"'),
-])
+@pytest.mark.parametrize(
+    "arguments, message",
+    [
+        ({"quality": "medium"}, "quality must be"),
+        ({"quality": "heavy", "script": "devanagari"}, 'needs script="default"'),
+    ],
+)
 def test_read_text_refuses_a_quality_it_does_not_have(models, arguments, message):
     with pytest.raises(ValueError, match=message):
         ims.read_text(Image.new("RGB", (640, 320)), **arguments)
@@ -150,8 +160,13 @@ def test_small_images_are_enlarged_and_large_ones_shrunk(monkeypatch):
         seen.append(pixels.shape[2:])
         return [np.zeros((1, 1, *pixels.shape[2:]), np.float32)]
 
-    monkeypatch.setattr(ocr, "session", lambda name: SimpleNamespace(
-        get_inputs=lambda: [SimpleNamespace(name="x")], run=lambda names, inputs: detector(inputs["x"])))
+    monkeypatch.setattr(
+        ocr,
+        "session",
+        lambda name: SimpleNamespace(
+            get_inputs=lambda: [SimpleNamespace(name="x")], run=lambda names, inputs: detector(inputs["x"])
+        ),
+    )
     ocr._find_lines(Image.new("RGB", (300, 100)))
     ocr._find_lines(Image.new("RGB", (8000, 1000)))
     ocr._find_lines(Image.new("RGB", (1000, 500)))

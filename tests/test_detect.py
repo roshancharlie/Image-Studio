@@ -57,8 +57,9 @@ def squares(monkeypatch):
     return seen
 
 
-@pytest.mark.parametrize("box", [
-    (10, 10, 40, 40), (500, 300, 660, 420), (1160, 960, 1200, 1000), (100, 100, 1100, 900)])
+@pytest.mark.parametrize(
+    "box", [(10, 10, 40, 40), (500, 300, 660, 420), (1160, 960, 1200, 1000), (100, 100, 1100, 900)]
+)
 def test_sliced_finds_each_object_once_and_in_place(squares, box):
     photo = Image.new("RGB", (1200, 1000))  # boxes: in a corner, across pieces, at the end, larger than a piece
     photo.paste("red", box)
@@ -133,15 +134,22 @@ def test_coco_class_numbers():
     names = dict(enumerate(detection._CLASSES))
     assert len(names) == 91 and sum(map(bool, names.values())) == 80
     assert (names[1], names[13], names[27], names[44], names[67], names[90]) == (
-        "person", "stop sign", "backpack", "bottle", "dining table", "toothbrush")
+        "person",
+        "stop sign",
+        "backpack",
+        "bottle",
+        "dining table",
+        "toothbrush",
+    )
 
 
 def test_faces_are_found_once_and_in_the_right_place(monkeypatch):
     """The stand-in model sees a face wherever a cell of its input is pure red."""
+
     def run(pixels):
         outputs = []
         for stride in (8, 16, 32):
-            blue, green, red = pixels[0, :, stride // 2::stride, stride // 2::stride]
+            blue, green, red = pixels[0, :, stride // 2 :: stride, stride // 2 :: stride]
             hit = ((red == 255) & (green == 0) & (blue == 0)).astype(np.float32).reshape(1, -1, 1)
             hit = hit if stride == 32 else hit * 0
             offset = np.zeros((1, hit.size, 4), np.float32) + [0.5, 0.5, 0, 0]  # a box as large as the cell

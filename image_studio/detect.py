@@ -1,4 +1,5 @@
 """Find objects and their outlines with RF-DETR, faces with YuNet and number plates with D-FINE."""
+
 from collections.abc import Sequence
 from dataclasses import dataclass
 
@@ -26,6 +27,7 @@ vase,scissors,teddy bear,hair drier,toothbrush
 @dataclass
 class Detections:
     """Item i of each field describes object i, best score first."""
+
     boxes: np.ndarray  # (n, 4): left, top, right, bottom in pixels of the upright image, as `load` returns it
     scores: np.ndarray  # (n,): 0 to 1
     labels: list[str]
@@ -34,7 +36,10 @@ class Detections:
 
 
 def detect(
-    image: ImageInput, classes: str | Sequence[str] | None = None, quality: str = "light", min_score: float = 0.5,
+    image: ImageInput,
+    classes: str | Sequence[str] | None = None,
+    quality: str = "light",
+    min_score: float = 0.5,
     sliced: bool = False,
 ) -> Detections:
     """Find everyday objects: the 80 COCO classes, such as person, car, dog or laptop. `classes` keeps only those.

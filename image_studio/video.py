@@ -1,4 +1,5 @@
 """Read and write video files."""
+
 import logging
 import os
 import tempfile
@@ -188,5 +189,5 @@ def _change(a: np.ndarray, b: np.ndarray) -> float:
 
 
 def _is_cut(changes: list[float], i: int) -> bool:
-    around = changes[max(1, i - _AROUND):i] + changes[i + 1:i + 1 + _AROUND]
+    around = changes[max(1, i - _AROUND) : i] + changes[i + 1 : i + 1 + _AROUND]
     return i > 0 and changes[i] >= _CUT_LEAST and changes[i] >= _CUT_RATIO * max(np.mean(around) if around else 0, 1e-6)

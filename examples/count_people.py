@@ -1,4 +1,5 @@
 """See who crosses the middle, and where people were: python examples/count_people.py street.mp4 heat.png"""
+
 import sys
 
 import image_studio as ims

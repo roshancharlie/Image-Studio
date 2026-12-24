@@ -1,4 +1,5 @@
 """Measure sharpness and exposure, find duplicate images, and check a folder for both."""
+
 from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
 from os import PathLike
@@ -30,6 +31,7 @@ _DCT = np.cos(np.pi / 32 * np.arange(8)[:, None] * (np.arange(32) + 0.5))
 
 class Exposure(NamedTuple):
     """All from 0 to 1."""
+
     brightness: float  # average
     dark: float  # share of pixels that are nearly black
     bright: float  # share of pixels that are nearly white
@@ -210,7 +212,8 @@ def fingerprints(image: ImageInput) -> np.ndarray:
     pixels = np.asarray(_gray(image).resize((32, 32), Image.Resampling.LANCZOS), np.float64)
     upright = _DCT @ pixels @ _DCT.T
     mirror = (-1) ** np.arange(8)
-    turned = [side * down * across for side in (upright, upright.T) for down in (1, mirror[:, None])
-              for across in (1, mirror)]
+    turned = [
+        side * down * across for side in (upright, upright.T) for down in (1, mirror[:, None]) for across in (1, mirror)
+    ]
     frequencies = np.reshape(turned, (8, 64))
     return np.where(frequencies > np.median(frequencies, axis=1, keepdims=True), 1, -1).astype(np.float32)

@@ -1,4 +1,5 @@
 """Make an image larger with a model that draws fine detail instead of blur."""
+
 import numpy as np
 from PIL import Image
 
@@ -23,14 +24,16 @@ def upscale(image: ImageInput, scale: int = 2) -> Image.Image:
     net = session(name)
     for top in _starts(rows, side):
         for left in _starts(columns, side):
-            tile = padded[top:top + side, left:left + side].transpose(2, 0, 1)[None]
+            tile = padded[top : top + side, left : left + side].transpose(2, 0, 1)[None]
             out = net.run(None, {"input": np.ascontiguousarray(tile)})[0][0].transpose(1, 2, 0)
-            weight = np.outer(_fade(side * scale, top > 0, top + side < rows, scale),
-                              _fade(side * scale, left > 0, left + side < columns, scale))[..., None]
-            area = np.s_[top * scale:(top + side) * scale, left * scale:(left + side) * scale]
+            weight = np.outer(
+                _fade(side * scale, top > 0, top + side < rows, scale),
+                _fade(side * scale, left > 0, left + side < columns, scale),
+            )[..., None]
+            area = np.s_[top * scale : (top + side) * scale, left * scale : (left + side) * scale]
             total[area] += out * weight
             weights[area] += weight
-    result = (total / weights)[:height * scale, :width * scale]
+    result = (total / weights)[: height * scale, : width * scale]
     for channel in range(3):  # the model shifts colours a little: take off what it changed in each input pixel
         colours = result[..., channel]
         shrunk = colours.reshape(height, scale, width, scale).mean((1, 3))
@@ -54,7 +57,7 @@ def _fade(size: int, before: bool, after: bool, scale: int) -> np.ndarray:
     drop, rise = _DROP * scale, _OVERLAP // 2 * scale
     curve = np.sin(np.linspace(0, np.pi / 2, rise + 2)[1:-1]).astype(np.float32) ** 2
     if before:
-        weight[:drop], weight[drop:drop + rise] = 0, curve
+        weight[:drop], weight[drop : drop + rise] = 0, curve
     if after:
-        weight[size - drop:], weight[size - drop - rise:size - drop] = 0, curve[::-1]
+        weight[size - drop :], weight[size - drop - rise : size - drop] = 0, curve[::-1]
     return weight

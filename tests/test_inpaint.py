@@ -37,7 +37,7 @@ def test_only_the_grown_hole_changes(green_models):
     out = np.asarray(ims.erase(photo, mask))
     green = (out == [0, 255, 0]).all(2)
     grow = 4
-    assert green[30 - grow:40 + grow, 40 - grow:50 + grow].all()
+    assert green[30 - grow : 40 + grow, 40 - grow : 50 + grow].all()
     assert green.sum() == (10 + 2 * grow) ** 2
     assert (out[~green] == [255, 0, 0]).all()
     name, shape, keep = green_models[0]

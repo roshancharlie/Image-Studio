@@ -1,4 +1,5 @@
 """Hide parts of an image or a video."""
+
 from collections.abc import Callable, Iterator
 from os import PathLike
 
@@ -60,4 +61,4 @@ def blur_video(
     """
     found = [find(image) for _, image in read_video(path)]
     for number, (seconds, image) in enumerate(read_video(path)):
-        yield seconds, blur(image, np.concatenate(found[max(number - _AROUND, 0):number + _AROUND + 1]), style)
+        yield seconds, blur(image, np.concatenate(found[max(number - _AROUND, 0) : number + _AROUND + 1]), style)

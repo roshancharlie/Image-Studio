@@ -1,4 +1,5 @@
 """Label a folder of images automatically, check and measure the labels, and split them for training."""
+
 import colorsys
 import logging
 import random
@@ -89,9 +90,7 @@ def check_labels(labels: dict[str, Detections], folder: str | PathLike) -> dict[
     return problems
 
 
-def compare(
-    labels: dict[str, Detections], truth: dict[str, Detections], overlap: float = 0.5
-) -> dict[str, Score]:
+def compare(labels: dict[str, Detections], truth: dict[str, Detections], overlap: float = 0.5) -> dict[str, Score]:
     """Count for each class how many boxes in `labels` are right or wrong, and how many in `truth` were missed.
 
     A box is right if it overlaps a true box of its class by at least `overlap`: the area they share, divided by the
@@ -145,8 +144,10 @@ def split(
     total = boxes.sum(axis=0)
     rarest = [min(np.flatnonzero(row), key=total.__getitem__, default=None) for row in boxes]
     # The rarest class first, as it can come out even in the fewest ways; then large groups, while there is room.
-    order = sorted(range(len(groups)), key=lambda g: (
-        (np.inf, 0) if rarest[g] is None else (total[rarest[g]], rarest[g]), -len(groups[g])))
+    order = sorted(
+        range(len(groups)),
+        key=lambda g: ((np.inf, 0) if rarest[g] is None else (total[rarest[g]], rarest[g]), -len(groups[g])),
+    )
 
     parts = [], [], []
     images, wanted = np.multiply(shares, len(names)), np.outer(shares, total)  # what each part still misses
@@ -226,8 +227,12 @@ def _label_place(
     """Where a label covers the least of those in `taken`, always touching its box. Above its left corner if free."""
     left, top, right, bottom = box
     places = [(left, top - height if top >= height else top)]  # inside the box when there is no room above
-    places += [(x, y) for y in (top - height, top, bottom - height, bottom)
-               for x in (left, right - width, right, left - width) if 0 <= y <= size[1] - height]
+    places += [
+        (x, y)
+        for y in (top - height, top, bottom - height, bottom)
+        for x in (left, right - width, right, left - width)
+        if 0 <= y <= size[1] - height
+    ]
     corners = [(max(0, min(x, size[0] - width)), y) for x, y in places]
     places = [(x, y, x + width, y + height) for x, y in corners]
     others = np.array(taken).reshape(-1, 4)

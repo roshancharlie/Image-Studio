@@ -1,4 +1,5 @@
 """Tell whether two pictures show the same person, by face or by the whole body. Nothing is stored between calls."""
+
 from collections.abc import Mapping, Sequence
 
 import numpy as np
@@ -9,8 +10,9 @@ from .image import ImageInput, load_rgb
 from .models import IMAGENET, session
 
 # Where the eyes, nose tip and mouth corners sit in the 112x112 faces that face models are trained on (ArcFace).
-_TEMPLATE = np.array([[38.2946, 51.6963], [73.5318, 51.5014], [56.0252, 71.7366], [41.5493, 92.3655],
-                      [70.7299, 92.2041]])
+_TEMPLATE = np.array(
+    [[38.2946, 51.6963], [73.5318, 51.5014], [56.0252, 71.7366], [41.5493, 92.3655], [70.7299, 92.2041]]
+)
 # Measured on 2,400 hard pairs (CPLFW turned heads, CALFW age gaps): at 0.30, 0.5% of strangers pass and 89% of real
 # matches do. Faces smaller or blurrier than the limits below were right far less often, so they are not named.
 _MATCH = 0.30
@@ -18,8 +20,9 @@ _LEAST_EYES = 15  # pixels between the eyes
 _LEAST_QUALITY = 19.0  # length of AdaFace's raw output; about the weakest 7% of faces in those sets
 
 
-def match_face(image: ImageInput, gallery: Mapping[str, ImageInput | Sequence[ImageInput]],
-               min_score: float = 0.6) -> Detections:
+def match_face(
+    image: ImageInput, gallery: Mapping[str, ImageInput | Sequence[ImageInput]], min_score: float = 0.6
+) -> Detections:
     """Find the faces in `image` and name the ones that match a person in `gallery`.
 
     `gallery` maps each name to one or more photos of that person, which the caller collected with their consent. Each
@@ -112,5 +115,6 @@ def _align(photo: Image.Image, points: np.ndarray) -> Image.Image:
     inverse = np.linalg.inv(a)
     # Pillow puts pixel centres at x + 0.5; the points and the template put them at whole numbers.
     shift = inverse @ (-t - 0.5) + 0.5
-    return photo.transform((112, 112), Image.Transform.AFFINE, (*inverse[0], shift[0], *inverse[1], shift[1]),
-                           Image.Resampling.BILINEAR)
+    return photo.transform(
+        (112, 112), Image.Transform.AFFINE, (*inverse[0], shift[0], *inverse[1], shift[1]), Image.Resampling.BILINEAR
+    )

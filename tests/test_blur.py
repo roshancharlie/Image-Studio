@@ -69,6 +69,7 @@ def test_unknown_style():
 
 def test_a_jpeg_keeps_traces_of_text_just_outside_a_tight_box():
     """Why docs/detection.md says to spare 8 pixels around black text."""
+
     def hidden(digit, spare):
         photo = Image.new("L", (64, 64), 255)
         ImageDraw.Draw(photo).text((21, 21), digit, 0, ImageFont.load_default(16))

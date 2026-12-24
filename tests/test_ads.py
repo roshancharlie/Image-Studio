@@ -137,14 +137,17 @@ def test_wide_ads_stay_stacked_when_that_shows_the_product_larger():
     assert np.nonzero(changed(image, plain))[0].min() > red_rows.max()  # text below the product
 
 
-@pytest.mark.parametrize("arguments", [
-    {"product": Image.new("RGBA", (50, 50))},
-    {"text": "a very long line of text " * 20},
-    {"text": " "},
-    {"text": "a\nb\nc\nd\ne"},
-    {"sizes": {"tiny": (40, 40)}},
-    {"text": "SALE", "sizes": {"small": (100, 100)}},  # under 10 pixels a line
-])
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        {"product": Image.new("RGBA", (50, 50))},
+        {"text": "a very long line of text " * 20},
+        {"text": " "},
+        {"text": "a\nb\nc\nd\ne"},
+        {"sizes": {"tiny": (40, 40)}},
+        {"text": "SALE", "sizes": {"small": (100, 100)}},  # under 10 pixels a line
+    ],
+)
 def test_make_ad_rejects_bad_arguments(arguments):
     with pytest.raises(ValueError):
         ims.make_ad(**{"product": red_product(), **arguments})

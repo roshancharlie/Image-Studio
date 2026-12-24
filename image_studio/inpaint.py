@@ -1,4 +1,5 @@
 """Remove something from a photo and fill the gap from what surrounds it."""
+
 import numpy as np
 from PIL import Image
 
@@ -33,7 +34,7 @@ def erase(image: ImageInput, mask: ImageInput, quality: str = "light", grow: int
         box = _around(*points.min(0), *(points.max(0) + 1), photo.size)
         crop, cut = photo.crop(box), hole.crop(box)
         photo.paste(fill(crop, cut), box[:2], cut)
-        filled[box[1]:box[3], box[0]:box[2]] |= holes[box[1]:box[3], box[0]:box[2]]
+        filled[box[1] : box[3], box[0] : box[2]] |= holes[box[1] : box[3], box[0] : box[2]]
     return photo
 
 

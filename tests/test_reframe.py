@@ -13,6 +13,7 @@ reframing = importlib.import_module("image_studio.reframe")  # the package expor
 @pytest.fixture
 def person(monkeypatch):
     """The stand-in detector sees a person wherever the frame is red."""
+
     def seen(frame, min_score=None):
         columns = np.flatnonzero(np.asarray(frame)[:, :, 0].max(axis=0) > 200)
         boxes = [[columns[0], 0, columns[-1] + 1, frame.height]] if len(columns) else []
@@ -25,6 +26,7 @@ def person(monkeypatch):
 
 def play(monkeypatch, lefts, back=(0, 0, 90)):
     """Show 10 frames a second of 320 x 160 with a red person 20 wide at each of `lefts` (None: nobody)."""
+
     def frames(path):
         for number, left in enumerate(lefts):
             frame = Image.new("RGB", (320, 160), back[number] if isinstance(back, list) else back)
@@ -69,7 +71,7 @@ def test_the_crop_jumps_at_a_cut_and_not_before(person, monkeypatch):
 def test_without_anyone_the_middle_is_kept(person, monkeypatch):
     ramp = np.tile(np.linspace(0, 190, 320).astype(np.uint8), (160, 1))  # dark on the left, never as bright as a person
     monkeypatch.setattr(reframing, "read_video", lambda path: iter([(0.0, Image.fromarray(ramp).convert("RGB"))]))
-    (_, image), = ims.reframe("clip.mp4", (90, 160))
+    ((_, image),) = ims.reframe("clip.mp4", (90, 160))
     assert abs(np.asarray(image).mean() - 95) < 2
 
 

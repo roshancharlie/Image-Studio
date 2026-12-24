@@ -35,13 +35,16 @@ def test_calibration_gives_metres_everywhere_on_the_ground():
     assert area(MARKS, calibrate(to_pixels(more), more)) == pytest.approx(3.5 * 30)
 
 
-@pytest.mark.parametrize("points, metres", [
-    (MARKS[:3], METRES[:3]),
-    (MARKS, METRES[:3]),
-    (MARKS, [(0, 0), (1, 0), (2, 0), (3, 5)]),  # three on one line
-    (MARKS, [(0, 0), (1, 1), (2, 2), (3, 3)]),
-    ([MARKS[i] for i in (0, 2, 1, 3)], METRES),  # not in the same order
-])
+@pytest.mark.parametrize(
+    "points, metres",
+    [
+        (MARKS[:3], METRES[:3]),
+        (MARKS, METRES[:3]),
+        (MARKS, [(0, 0), (1, 0), (2, 0), (3, 5)]),  # three on one line
+        (MARKS, [(0, 0), (1, 1), (2, 2), (3, 3)]),
+        ([MARKS[i] for i in (0, 2, 1, 3)], METRES),  # not in the same order
+    ],
+)
 def test_marks_that_cannot_work_are_refused(points, metres):
     with pytest.raises(ValueError):
         calibrate(points, metres)
@@ -94,8 +97,11 @@ def test_a_box_cut_off_by_the_edge_is_left_out(side):
     tracks = drive([(1.75, 5 + 10 * t) for t in times])
     for found in tracks[:10]:
         left, top, right, bottom = found.boxes[0]
-        found.boxes[0] = {"left": (0, top, right, bottom), "right": (left, top, 1000, bottom),
-                          "bottom": (left, top, right, 800)}[side]
+        found.boxes[0] = {
+            "left": (0, top, right, bottom),
+            "right": (left, top, 1000, bottom),
+            "bottom": (left, top, right, 800),
+        }[side]
 
     kmh = speed(tracks, calibrate(MARKS, METRES), times, SIZE)[7].kmh
 
