@@ -1,4 +1,4 @@
-"""Read text with PP-OCRv6 small: find the lines, straighten each one, then read it."""
+"""Read text with PP-OCRv6: find the lines, straighten each one, then read it."""
 import math
 from dataclasses import dataclass
 from functools import lru_cache
@@ -22,6 +22,8 @@ _SCRIPTS = {
     "default": ("ppocr-rec", "ocr_characters.txt"),
     "devanagari": ("ppocr-rec-devanagari", "ocr_characters_devanagari.txt"),
 }
+# quality="heavy": PP-OCRv6 medium instead of small, finder and recognizer. Same settings and default characters.
+_HEAVY = ("ppocr-det-medium", "ppocr-rec-medium")
 
 
 @dataclass
@@ -33,24 +35,33 @@ class Text:
 
 
 def read_text(
-    image: ImageInput, min_score: float = 0.5, script: str = "default", columns: bool = False
+    image: ImageInput, min_score: float = 0.5, script: str = "default", columns: bool = False, quality: str = "light"
 ) -> Text:
     """Read printed text. "default" reads Chinese, Japanese, and languages in Latin or Greek letters.
     "devanagari" reads Hindi, Marathi, Nepali and Sanskrit, and English words among them.
 
-    `columns=True` reads columns of running text one after the other. Not for tables: some look the same."""
+    `columns=True` reads columns of running text one after the other. Not for tables: some look the same.
+    `quality="heavy"` uses larger models that make fewer errors and take longer, for `script="default"` only."""
     if script not in _SCRIPTS:
         raise ValueError(f"script must be one of {list(_SCRIPTS)}, not {script!r}")
+    if quality not in ("light", "heavy"):
+        raise ValueError(f"quality must be 'light' or 'heavy', not {quality!r}")
+    if quality == "heavy" and script != "default":
+        raise ValueError('quality="heavy" needs script="default"')
+    recognizer, characters = _SCRIPTS[script]
+    detector = "ppocr-det"
+    if quality == "heavy":
+        detector, recognizer = _HEAVY
     photo = flatten(to_rgb(load(image)))
-    boxes = _find_lines(photo)
+    boxes = _find_lines(photo, detector)
     if columns and len(boxes):
         boxes = boxes[_column_order(boxes)]
-    texts, scores = _recognize([_crop(photo, box) for box in boxes], *_SCRIPTS[script])
+    texts, scores = _recognize([_crop(photo, box) for box in boxes], recognizer, characters)
     keep = [i for i in range(len(boxes)) if scores[i] >= min_score and texts[i].strip()]
     return Text(boxes[keep].reshape(-1, 4, 2), [texts[i] for i in keep], scores[keep])
 
 
-def _find_lines(photo: Image.Image) -> np.ndarray:
+def _find_lines(photo: Image.Image, detector: str = "ppocr-det") -> np.ndarray:
     width, height = photo.size
     # More than double makes a single big line too blurry to find: on English blocks 0.3% wrong letters instead of 1.3%.
     scale = min(max(1, min(2, _SHORTEST / min(width, height))), _LONGEST / max(width, height))
@@ -59,7 +70,7 @@ def _find_lines(photo: Image.Image) -> np.ndarray:
     pixels = np.asarray(photo.resize(size, Image.Resampling.BILINEAR), np.float32) / 255
     mean, spread = np.array(IMAGENET, np.float32)
     pixels = (pixels[..., ::-1] - mean) / spread  # trained on BGR, with ImageNet's values in RGB order
-    net = session("ppocr-det")
+    net = session(detector)
     chance = net.run(None, {net.get_inputs()[0].name: pixels.transpose(2, 0, 1)[None].copy()})[0][0, 0]
 
     boxes = []

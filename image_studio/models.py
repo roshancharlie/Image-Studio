@@ -110,6 +110,22 @@ MODELS = {
         "sha256": "5435fd747c9e0efe15a96d0b378d5bd157e9492ed8fd80edf08f30d02fa24634",
         "licence": "Apache-2.0",
     },
+    "ppocr-det-medium": {
+        "url": (
+            "https://huggingface.co/PaddlePaddle/PP-OCRv6_medium_det_onnx/resolve/"
+            "61323801669c338b7891481ec7bac61ce31b576a/inference.onnx"
+        ),
+        "sha256": "eb13b44b25bb36f89528b68720af8a61d9cf381176107f465db1757b65d086e1",
+        "licence": "Apache-2.0",
+    },
+    "ppocr-rec-medium": {
+        "url": (
+            "https://huggingface.co/PaddlePaddle/PP-OCRv6_medium_rec_onnx/resolve/"
+            "50c7eacafc52fa7bcf4194e8cd08e46f8558504b/inference.onnx"
+        ),
+        "sha256": "9c09abf0957f7968c7586464b7397b84ad2387a0497a351af40e9acc71b673ba",
+        "licence": "Apache-2.0",
+    },
     # No PP-OCRv6 model reads Devanagari; this is the newest that does.
     "ppocr-rec-devanagari": {
         "url": (

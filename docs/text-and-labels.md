@@ -5,7 +5,7 @@ See [what a function accepts](install.md#models-and-inputs). Back to the [README
 
 ## Read text
 
-`ims.read_text(image, min_score=0.5, script="default", columns=False) -> Text(boxes, texts, scores)`
+`ims.read_text(image, min_score=0.5, script="default", columns=False, quality="light") -> Text(boxes, texts, scores)`
 Finds the lines of text and reads each one. `texts` holds one string per line, in reading order: top to bottom, left to
 right. `boxes` is (n, 4, 2): the four corners of each line, clockwise from the top left, so slanted lines fit.
 `scores` (0 to 1) say how sure it is of each line; lines below `min_score` are left out.
@@ -18,18 +18,28 @@ for corners, text in zip(found.boxes, found.texts):
 
 hindi = ims.read_text("notice.jpg", script="devanagari")
 article = ims.read_text("newspaper.jpg", columns=True)
+careful = ims.read_text("screenshot.png", quality="heavy")
 ```
 
 - `script="default"` reads Chinese, Japanese, and languages written in Latin or Greek letters. `script="devanagari"`
   reads Hindi, Marathi, Nepali and Sanskrit, and English words among them. Other Indian scripts are not covered.
-- Printed text works best. On 100 receipts (CORD) 84% of the words it returned were right and it found 83% of the
-  words. On 500 street photos (ICDAR 2015) those were 49% and 61%.
+- `quality="heavy"` uses PP-OCRv6 medium instead of small to find and read the lines. It is slower, and the first use
+  downloads 139 MB. On 60 made-up screenshots, half of them with text over photos, wrong letters over photos fell from
+  11.5% to 6.8%. E-mail addresses and phone numbers over photos that it did not read well enough to hide fell from 31 to
+  17 of 187, so some still stay. On plain backgrounds there was no real difference (1 and 0 wrong letters of 7,195). The
+  median time a page rose from 0.61 to 1.62 s on 20 screenshots, and from 0.61 to 2.55 s on the 60 above. It was not
+  tried on receipts or street photos, and does not work with `script="devanagari"`.
+- The accuracy figures below are for "light". Printed text works best. On 100 receipts (CORD) 84% of the words it
+  returned were right and it found 83% of the words. On 500 street photos (ICDAR 2015) those were 49% and 61%.
 - On printed Indian documents ([Sarvam Indic OCR Bench](https://huggingface.co/datasets/sarvamai/indic-ocr-bench), 51
   text blocks each) the share of wrong letters was 18% for Hindi, 11% Marathi, 9% Nepali and 18% Sanskrit. Old scans
   and tables account for much of it. English blocks read with the default script: 0.3%. The default script gets
   83% of Hindi letters wrong.
 - On a laptop CPU: about 0.3 s for a 1280x720 photo, 8 s and 2.3 GB for a 12 MP phone photo. Photos are shrunk to at
   most 4000 pixels. When the text is large, shrink the photo yourself: at about 1900 pixels it takes under 1 s.
+- Time and peak memory of the whole process, one call in a new process on a laptop CPU, model loading included: a
+  1000x330 picture with almost no text took 1.7 s and 0.3 GB with "light", 2.7 s and 0.5 GB with "heavy". A made-up 12
+  MP picture with 30 lines of text took 7.9 s and 1.8 GB with "light", 22 s and 3.6 GB with "heavy".
 - Text turned upside down is not read. Tables and page layout are not handled: you get lines, not cells.
 - `columns=True` reads columns of running text one after the other, between headings that go across them. On 30 made-up
   pages with two or three columns, 96% of the lines were followed by the right next line, against 21% without it. Leave

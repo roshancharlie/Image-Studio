@@ -46,8 +46,15 @@ def models(monkeypatch):
         return [np.stack([line] * len(pixels))]
 
     nets = {"ppocr-det": detector, "ppocr-rec": recognizer, "ppocr-rec-devanagari": hindi}
-    monkeypatch.setattr(ocr, "session", lambda name: SimpleNamespace(
-        get_inputs=lambda: [SimpleNamespace(name="x")], run=lambda names, inputs: nets[name](inputs["x"])))
+    nets |= {"ppocr-det-medium": detector, "ppocr-rec-medium": recognizer}
+    sure["loaded"] = []
+
+    def session(name):
+        sure["loaded"].append(name)
+        return SimpleNamespace(
+            get_inputs=lambda: [SimpleNamespace(name="x")], run=lambda names, inputs: nets[name](inputs["x"]))
+
+    monkeypatch.setattr(ocr, "session", session)
     return sure
 
 
@@ -88,7 +95,7 @@ def test_receipts_keep_their_rows_with_columns():
 
 
 def test_read_text_with_columns_and_nothing_to_read(monkeypatch):
-    monkeypatch.setattr(ocr, "_find_lines", lambda photo: np.zeros((0, 4, 2)))
+    monkeypatch.setattr(ocr, "_find_lines", lambda photo, detector: np.zeros((0, 4, 2)))
     monkeypatch.setattr(ocr, "_recognize", lambda lines, *names: ([], np.zeros(0)))
     assert ims.read_text(Image.new("RGB", (64, 64)), columns=True).texts == []
 
@@ -104,6 +111,25 @@ def test_read_text_reads_devanagari_with_its_own_model(models):
     assert ims.read_text(Image.new("RGB", (640, 320)), script="devanagari").texts == ["नमस्ते"] * 3
     with pytest.raises(ValueError, match="script"):
         ims.read_text(Image.new("RGB", (640, 320)), script="hindi")
+
+
+@pytest.mark.parametrize("arguments, loaded", [
+    ({}, ["ppocr-det", "ppocr-rec"]),
+    ({"quality": "heavy"}, ["ppocr-det-medium", "ppocr-rec-medium"]),
+])
+def test_quality_chooses_both_models(models, arguments, loaded):
+    assert ims.read_text(Image.new("RGB", (640, 320)), **arguments).texts == ["Hello"] * 3
+    assert models["loaded"] == loaded
+
+
+@pytest.mark.parametrize("arguments, message", [
+    ({"quality": "medium"}, "quality must be"),
+    ({"quality": "heavy", "script": "devanagari"}, 'needs script="default"'),
+])
+def test_read_text_refuses_a_quality_it_does_not_have(models, arguments, message):
+    with pytest.raises(ValueError, match=message):
+        ims.read_text(Image.new("RGB", (640, 320)), **arguments)
+    assert models["loaded"] == []
 
 
 def test_small_images_are_enlarged_and_large_ones_shrunk(monkeypatch):
