@@ -54,6 +54,27 @@ Returns the image with boxes, labels, scores and ids (if any) drawn on it. Outli
 tinted half transparent under the boxes. A label has the same colour in every image. `trails` takes what
 [`paths`](video.md#read-video-track-count) returns and shows the way each object came.
 
+`ims.compare(labels, truth, overlap=0.5) -> {label: Score(right, wrong, missed)}`
+Counts how many boxes are right for each class, given the correct labels of the same images. A box is right if it
+overlaps a true box of its class by at least `overlap` (shared area divided by the area both cover together). A second
+box on the same object is wrong. Only the images in `truth` count, and names must be the same in both.
+
+Use it to choose `min_score`. Detect once with a low limit, then leave out the weaker boxes:
+
+```python
+truth = ims.read_coco("review/corrected.json")
+labels = ims.annotate("photos", min_score=0.1)
+for limit in (0.3, 0.5, 0.7):
+    kept = {}
+    for name, found in labels.items():
+        count = (found.scores >= limit).sum()      # the best come first
+        kept[name] = ims.Detections(found.boxes[:count], found.scores[:count], found.labels[:count])
+    print(limit, ims.compare(kept, truth))         # 0.3 {"dog": Score(right=41, wrong=12, missed=6)}
+```
+
+The result is only as good as the truth: an object nobody labelled makes a right box count as wrong. So does a crowd in
+a COCO file, because `read_coco` leaves those boxes out. Classes must have the same names in both.
+
 `ims.split(labels, folder, shares=(0.8, 0.1, 0.1), seed=0) -> {"train", "val", "test"}`
 Divides the labels at random, the same way every time. Copies of an image, even resized or recompressed, stay together.
 Cropped or mirrored copies, and different frames of one video, do not. Classes are not balanced. With fewer than about

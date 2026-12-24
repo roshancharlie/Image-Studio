@@ -169,7 +169,12 @@ def _drop_overlaps(boxes: np.ndarray, scores: np.ndarray, limit: float = 0.3) ->
     while len(order):
         best, order = order[0], order[1:]
         keep.append(int(best))
-        sides = np.minimum(boxes[best, 2:], boxes[order, 2:]) - np.maximum(boxes[best, :2], boxes[order, :2])
-        shared = sides.clip(0).prod(axis=1)
+        shared = shared_area(boxes[best], boxes[order])
         order = order[shared <= limit * (areas[best] + areas[order] - shared)]
     return keep
+
+
+def shared_area(box: np.ndarray, others: np.ndarray) -> np.ndarray:
+    """The area `box` has in common with each of `others`."""
+    sides = np.minimum(box[2:], others[:, 2:]) - np.maximum(box[:2], others[:, :2])
+    return sides.clip(0).prod(axis=1)

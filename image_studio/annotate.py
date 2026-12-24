@@ -1,4 +1,4 @@
-"""Label a folder of images automatically, pick what a person should check, and split it for training."""
+"""Label a folder of images automatically, pick what a person should check, measure it, and split it for training."""
 import colorsys
 import logging
 import random
@@ -6,12 +6,13 @@ import zlib
 from collections.abc import Sequence
 from os import PathLike
 from pathlib import Path
+from typing import NamedTuple
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 from .count import _checked
-from .detect import Detections, detect
+from .detect import Detections, detect, shared_area
 from .image import ImageInput, image_names, load, to_rgb
 from .quality import fingerprint
 
@@ -19,6 +20,12 @@ log = logging.getLogger(__name__)
 
 # Up to this many of 64 fingerprint bits may differ between copies of an image, as in `find_duplicates`.
 _COPY = 6
+
+
+class Score(NamedTuple):
+    right: int
+    wrong: int
+    missed: int
 
 
 def annotate(
@@ -43,6 +50,41 @@ def annotate(
 def to_review(labels: dict[str, Detections], sure: float = 0.5) -> list[str]:
     """The images a person should check first: with a box that scores below `sure`, or with nothing found."""
     return [name for name, found in labels.items() if min(found.scores, default=0) < sure]
+
+
+def compare(
+    labels: dict[str, Detections], truth: dict[str, Detections], overlap: float = 0.5
+) -> dict[str, Score]:
+    """Count for each class how many boxes in `labels` are right or wrong, and how many in `truth` were missed.
+
+    A box is right if it overlaps a true box of its class by at least `overlap`: the area they share, divided by the
+    area they cover together. Each true box counts once, for the best score first, so a second box on it is wrong.
+    Images that are only in `labels` are left out. One that is only in `truth` has all its boxes missed.
+    """
+    if not 0 < overlap <= 1:
+        raise ValueError(f"overlap must be above 0 and at most 1, not {overlap!r}")
+    if truth and not labels.keys() & truth.keys():
+        raise ValueError(f"labels and truth have no image name in common, such as {next(iter(truth))!r}")
+    counts = {}
+    for name, real in truth.items():
+        for label in real.labels:
+            counts.setdefault(label, [0, 0, 0])[2] += 1  # missed, until a box claims it
+        if name not in labels:
+            continue
+        found, free = labels[name], np.ones(len(real.labels), bool)
+        found_areas, real_areas = ((boxes[:, 2:] - boxes[:, :2]).prod(axis=1) for boxes in (found.boxes, real.boxes))
+        for i in np.argsort(-found.scores, kind="stable"):
+            count = counts.setdefault(found.labels[i], [0, 0, 0])
+            shared = shared_area(found.boxes[i], real.boxes)
+            same = np.array([label == found.labels[i] for label in real.labels], bool)
+            share = np.where(free & same, shared / (found_areas[i] + real_areas - shared).clip(1e-9), 0)
+            if share.max(initial=0) >= overlap:
+                free[share.argmax()] = False
+                count[0] += 1
+                count[2] -= 1
+            else:
+                count[1] += 1
+    return {label: Score(*counts[label]) for label in sorted(counts)}
 
 
 def split(

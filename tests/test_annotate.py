@@ -43,6 +43,49 @@ def test_to_review():
     assert ims.to_review(labels, sure=0.95) == ["sure", "doubtful", "empty"]
 
 
+def objects(*items):
+    """Each item is (label, left, score), a box of 10 x 10 pixels."""
+    boxes = [(left, 0, left + 10, 10) for _, left, _ in items]
+    return ims.Detections(np.array(boxes, float).reshape(-1, 4), np.array([score for *_, score in items], float),
+                          [label for label, *_ in items])
+
+
+@pytest.mark.parametrize("labels, expected", [
+    ([("dog", 0, 0.9), ("dog", 50, 0.8)], (2, 0, 0)),
+    ([("dog", 5, 0.9)], (0, 1, 2)),  # overlaps by a third
+    ([("cat", 0, 0.9)], (0, 0, 2)),  # another class
+    ([("dog", 0, 0.9), ("dog", 1, 0.8)], (1, 1, 1)),  # two boxes on one dog
+    ([], (0, 0, 2)),
+])
+def test_compare(labels, expected):
+    scores = ims.compare({"a": objects(*labels)}, {"a": objects(("dog", 0, 1), ("dog", 50, 1))})
+    assert scores.pop("dog") == expected
+    assert scores == ({"cat": (0, 1, 0)} if labels and labels[0][0] == "cat" else {})
+
+
+def test_compare_lets_the_best_score_choose_first():
+    truth = {"a": objects(("dog", 0, 1), ("dog", 4, 1))}
+    # The 0.9 box takes the nearer dog at 0. The other is left with the dog at 4, which it overlaps by a third.
+    labels = {"a": objects(("dog", -1, 0.3), ("dog", 1, 0.9))}
+    assert ims.compare(labels, truth) == {"dog": (1, 1, 1)}
+    assert ims.compare(labels, truth, overlap=0.3) == {"dog": (2, 0, 0)}
+
+
+def test_compare_images_that_are_not_in_both():
+    dog = objects(("dog", 0, 1))
+    assert ims.compare({"a": dog, "extra": dog}, {"a": dog, "lost": dog, "empty": NOTHING}) == {"dog": (1, 0, 1)}
+    assert ims.compare({"a": dog}, {"a": NOTHING}) == {"dog": (0, 1, 0)}
+    assert ims.compare({}, {}) == {}
+
+
+def test_compare_explains_mistakes():
+    with pytest.raises(ValueError, match="images/a.jpg"):
+        ims.compare({"a.jpg": NOTHING}, {"images/a.jpg": NOTHING})
+    for overlap in (0, 1.1, 50, float("nan")):
+        with pytest.raises(ValueError, match="overlap"):
+            ims.compare({}, {}, overlap)
+
+
 def noise(seed):
     return Image.fromarray(np.random.default_rng(seed).integers(0, 256, (8, 8, 3), np.uint8)).resize((64, 64))
 

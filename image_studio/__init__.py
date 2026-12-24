@@ -1,5 +1,5 @@
 from .ads import make_ad
-from .annotate import annotate, draw, split, to_review
+from .annotate import Score, annotate, compare, draw, split, to_review
 from .background import remove_background
 from .blur import blur, blur_video
 from .classify import Scene, classify, scenes
@@ -21,10 +21,11 @@ from .track import track
 from .video import read_video, write_video
 
 __all__ = [
-    "Crossing", "Crossings", "Detections", "Exposure", "Moderation", "Scene", "Speed", "Text", "adjust", "annotate",
-    "area", "blur", "blur_video", "calibrate", "check_folder", "classify", "count_crossings", "crossings", "detect",
-    "detect_faces", "detect_plates", "draw", "encode", "erase", "exposure", "find", "find_duplicates", "in_zone",
-    "load", "make_ad", "match_face", "moderate", "paths", "read_coco", "read_text", "read_video", "read_yolo",
-    "reframe", "remove_background", "same_person", "save", "scenes", "segment", "sharpness", "speed", "split",
-    "time_in_zone", "to_review", "track", "upscale", "watermark", "write_coco", "write_video", "write_yolo",
+    "Crossing", "Crossings", "Detections", "Exposure", "Moderation", "Scene", "Score", "Speed", "Text", "adjust",
+    "annotate", "area", "blur", "blur_video", "calibrate", "check_folder", "classify", "compare", "count_crossings",
+    "crossings", "detect", "detect_faces", "detect_plates", "draw", "encode", "erase", "exposure", "find",
+    "find_duplicates", "in_zone", "load", "make_ad", "match_face", "moderate", "paths", "read_coco", "read_text",
+    "read_video", "read_yolo", "reframe", "remove_background", "same_person", "save", "scenes", "segment", "sharpness",
+    "speed", "split", "time_in_zone", "to_review", "track", "upscale", "watermark", "write_coco", "write_video",
+    "write_yolo",
 ]
