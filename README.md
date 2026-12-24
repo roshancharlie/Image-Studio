@@ -53,7 +53,7 @@ SHA-256, and work offline after that. Only `match_face` needs a free
 | Task | Functions | Docs |
 |---|---|---|
 | Load and save | `load`, `save`, `encode` | [Load, edit and save](docs/images.md#load-edit-and-save) |
-| Edit | `adjust`, `watermark` | [Load, edit and save](docs/images.md#load-edit-and-save) |
+| Edit | `adjust`, `trim`, `watermark` | [Load, edit and save](docs/images.md#load-edit-and-save) |
 | Remove a background | `remove_background` | [Remove a background](docs/images.md#remove-a-background) |
 | Erase objects | `erase` | [Erase objects](docs/images.md#erase-objects) |
 | Upscale 2x or 4x | `upscale` | [Upscale](docs/images.md#upscale) |

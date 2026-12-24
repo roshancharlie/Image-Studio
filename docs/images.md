@@ -52,6 +52,18 @@ JPEG files are progressive: the same pixels in about 6% fewer bytes. For 12 mega
 ims.adjust("photo.jpg", brightness=1.1, saturation=0.8).save("out.jpg")
 ```
 
+`ims.trim(image, tolerance=20) -> Image`
+Cuts off a border of one colour, or a transparent one, down to what is inside it. `tolerance` is how far, of 255, the
+border may differ from its colour. The picture comes back whole if its four corners differ by more than that, so a
+border on some sides only stays. A transparent border goes in any case.
+
+```python
+ims.trim("scan.png").save("trimmed.png")
+```
+
+A lower `tolerance` keeps faint shadows and pale products, but can leave a few pixels of blur from JPEG. A photo of
+something on a plain background is cut to that thing as well.
+
 `ims.watermark(image, text=None, logo=None, position="bottom-right", opacity=0.5, size=0.3, font=None)`
 Puts text or a logo on the image. Give exactly one of `text` and `logo`. `position` is "top-left", "top-right",
 "center", "bottom-left" or "bottom-right". `size` is the largest share of the width and height the mark may take. The
@@ -85,6 +97,21 @@ ims.remove_background("photo.jpg", quality="heavy", half=True)  # on a GPU: same
 - `half=True` (heavy only) uses a 16-bit copy of the same model (115 MB). On an 8 GB RTX 5050 laptop card it took 0.34 s
   a photo instead of 2.3 s and used 1.7 GB less GPU memory. On 44 photos its masks matched the full model's (median
   overlap 99.94%, worst 99.24%). On the CPU it is no faster (6.5 s), so it only helps on a GPU.
+
+To centre a product on white, 85% of a square picture:
+
+```python
+from PIL import Image, ImageOps
+
+item = ims.trim(ims.remove_background("mug.jpg"))
+item = ImageOps.contain(item, (850, 850))        # also enlarges a small one, which looks soft
+photo = Image.new("RGB", (1000, 1000), "white")
+photo.paste(item, ((1000 - item.width) // 2, (1000 - item.height) // 2), item)
+photo.save("product.png")
+```
+
+The background is exactly (255, 255, 255). The cutout is 850 pixels on its longer side, but the product can look smaller:
+`remove_background` sometimes leaves pale remains of the scene around it, and they count. So check the result.
 
 ## Erase objects
 

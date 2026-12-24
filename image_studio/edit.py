@@ -3,7 +3,8 @@ import io
 from os import PathLike
 from pathlib import Path
 
-from PIL import Image, ImageEnhance, ImageOps
+import numpy as np
+from PIL import Image, ImageChops, ImageEnhance, ImageFilter, ImageOps
 
 from .image import ImageInput, flatten, load, text_image, to_rgb
 
@@ -81,6 +82,29 @@ def adjust(
     result = ImageEnhance.Contrast(result).enhance(contrast)
     result = ImageEnhance.Color(result).enhance(saturation)
     return ImageEnhance.Sharpness(result).enhance(sharpness)
+
+
+def trim(image: ImageInput, tolerance: int = 20) -> Image.Image:
+    """Cut off a border of one colour, or a transparent one.
+
+    `tolerance` is how far, of 255, the border may differ from its colour. Without a transparent corner, the picture
+    comes back whole if its corners differ by more than that. So does one that is all one colour.
+    """
+    photo = to_rgb(load(image))
+    right, bottom = photo.width - 1, photo.height - 1
+    corners = np.array([photo.getpixel(corner) for corner in ((0, 0), (right, 0), (0, bottom), (right, bottom))])
+    if photo.mode == "RGBA" and corners[:, 3].min() <= tolerance:  # transparent pixels can have any colour
+        difference = photo.getchannel("A")
+    elif np.ptp(corners, axis=0).max() > tolerance:
+        return photo
+    else:
+        colour = tuple(np.median(corners, axis=0).round().astype(int).tolist())
+        bands = ImageChops.difference(photo, Image.new(photo.mode, photo.size, colour)).split()
+        difference = bands[0]
+        for band in bands[1:]:
+            difference = ImageChops.lighter(difference, band)
+    difference = difference.filter(ImageFilter.MedianFilter(3))  # single specks are not content
+    return photo.crop(difference.point(lambda value: 255 * (value > tolerance)).getbbox())  # None: the whole picture
 
 
 def watermark(
