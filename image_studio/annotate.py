@@ -10,6 +10,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
+from .count import _checked
 from .detect import Detections, detect
 from .image import ImageInput, image_names, load, to_rgb
 from .quality import fingerprint
@@ -73,10 +74,15 @@ def split(
     return {part: {name: labels[name] for name in sorted(chosen)} for part, chosen in parts.items()}
 
 
-def draw(image: ImageInput, detections: Detections) -> Image.Image:
+def draw(
+    image: ImageInput, detections: Detections, trails: dict[int, tuple[np.ndarray, np.ndarray]] | None = None
+) -> Image.Image:
     """Draw the boxes with their label, score and id, and tint the outlines if there are `masks`.
 
     A label has the same colour in every image.
+
+    `trails`, as `paths` returns them, adds the way each object in `detections` came, broken where it was not seen. All
+    of it is drawn, so for a video pass the paths of the frames up to this one only.
     """
     result = to_rgb(load(image))
     pen = ImageDraw.Draw(result)
@@ -84,10 +90,16 @@ def draw(image: ImageInput, detections: Detections) -> Image.Image:
     font = ImageFont.load_default(max(10, line * 7))
     ids = [None] * len(detections.labels) if detections.ids is None else detections.ids
     masks = [None] * len(detections.labels) if detections.masks is None else detections.masks
+    if trails is not None:
+        numbers, _ = _checked(detections)
+        for number, label in zip(numbers.tolist(), detections.labels):  # first, so that no box or label is covered
+            frames, points = trails.get(number, (np.empty(0), np.empty((0, 2))))
+            for part in np.split(points, np.flatnonzero(np.diff(frames) > 1) + 1):
+                if len(part) > 1:
+                    pen.line(part.ravel().tolist(), fill=_colour(label), width=line, joint="curve")
     found = list(zip(detections.boxes, detections.scores, detections.labels, ids, masks))
     for box, score, label, number, mask in reversed(found):  # the best is drawn last, on top
-        hue = zlib.crc32(label.encode()) % 360 / 360
-        colour = tuple(round(255 * part) for part in colorsys.hls_to_rgb(hue, 0.65, 1))  # light enough for black text
+        colour = _colour(label)
         text = f"{label} {score:.2f}" if number is None else f"{label} #{number} {score:.2f}"
         left, top, right, bottom = box.tolist()
         if mask is not None:  # half transparent, in place so that `pen` keeps drawing on the same image
@@ -99,3 +111,8 @@ def draw(image: ImageInput, detections: Detections) -> Image.Image:
         pen.rectangle((x, y, x + width + 2 * line, y + height + line), fill=colour)
         pen.text((x + line, y), text, "black", font)
     return result
+
+
+def _colour(label: str) -> tuple[int, ...]:
+    hue = zlib.crc32(label.encode()) % 360 / 360
+    return tuple(round(255 * part) for part in colorsys.hls_to_rgb(hue, 0.65, 1))  # light enough for black text

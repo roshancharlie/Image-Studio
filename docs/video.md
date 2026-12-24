@@ -55,6 +55,20 @@ bottom centre of its box.
 frames, points = ims.paths(tracks)[1]
 ```
 
+`ims.draw(image, tracks[i], trails=...)` draws them. Give it the paths of the frames up to this one, here the last 30:
+`ims.paths(tracks)` would also show where each object goes next. Read the video with the same `fps` as above.
+
+```python
+video = enumerate(ims.read_video("street.mp4", fps=10))
+frames = ((seconds, ims.draw(image, tracks[i], ims.paths(tracks[max(0, i - 29):i + 1])))
+          for i, (seconds, image) in video)
+ims.write_video("trails.mp4", frames)
+```
+
+A trail is broken where the object was missed, and shown only while the object is. It follows the bottom of the box, so
+it jumps when something hides the legs. It is drawn on the picture, so it is also off when the camera moves. Objects of
+one label share a colour.
+
 `ims.count_crossings(tracks, start, end, by_class=False) -> Crossings(entered, exited)`
 Counts crossings of the line from `start` to `end`, both (x, y) in pixels. Looking from `start` to `end`, going from
 left to right is entering. For a line drawn from left to right that means downwards. Swap the points to swap the

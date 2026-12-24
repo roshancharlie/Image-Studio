@@ -49,9 +49,10 @@ for name in ims.to_review(labels):
     ims.draw(f"photos/{name}", labels[name]).show()
 ```
 
-`ims.draw(image, detections)`
+`ims.draw(image, detections, trails=None)`
 Returns the image with boxes, labels, scores and ids (if any) drawn on it. Outlines (`masks`, from `segment`) are
-tinted half transparent under the boxes. A label has the same colour in every image.
+tinted half transparent under the boxes. A label has the same colour in every image. `trails` takes what
+[`paths`](video.md#read-video-track-count) returns and shows the way each object came.
 
 `ims.split(labels, folder, shares=(0.8, 0.1, 0.1), seed=0) -> {"train", "val", "test"}`
 Divides the labels at random, the same way every time. Copies of an image, even resized or recompressed, stay together.

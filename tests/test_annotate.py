@@ -113,3 +113,24 @@ def test_draw_at_the_corners_with_ids_and_without_boxes():
     tracked = ims.Detections(corners, np.array([0.9, 0.8, 0.7]), ["dog", "a very long name" * 9, "chat"], np.arange(3))
     assert ims.draw(Image.new("RGB", (400, 300)), tracked).size == (400, 300)
     assert ims.draw(Image.new("RGB", (4, 3)), NOTHING).getextrema() == ((0, 0),) * 3
+
+
+def test_draw_adds_the_trails_of_the_objects_in_the_frame():
+    white = Image.new("RGB", (400, 300), "white")
+    found = ims.Detections(np.array([[100.0, 100, 300, 200]]), np.array([0.9]), ["dog"], np.array([7]))
+    frames = np.array([0, 1, 2, 5, 6, 9])  # not seen in 3, 4, 7 and 8
+    points = np.array([[10, 250], [40, 250], [70, 250], [130, 250], [160, 250], [220, 250]], float)
+    trails = {7: (frames, points), 8: (np.arange(2), np.array([[0, 280], [399, 280]], float))}  # 8 has left
+    result = np.asarray(ims.draw(white, found, trails))
+    colour = result[150, 100]  # the box
+    assert (result[250, 10:71] == colour).all() and (result[250, 130:161] == colour).all()
+    assert (result[250, 75:125] == 255).all() and (result[250, 165:] == 255).all()
+    assert (result[280] == 255).all()
+    plain = np.asarray(ims.draw(white, found))
+    assert (np.asarray(ims.draw(white, found, {7: (frames[:1], points[:1])})) == plain).all()
+
+
+def test_draw_trails_need_ids():
+    found = ims.Detections(np.array([[1.0, 1, 3, 3]]), np.array([0.9]), ["dog"])
+    with pytest.raises(ValueError, match="ids"):
+        ims.draw(Image.new("RGB", (4, 3)), found, {})
