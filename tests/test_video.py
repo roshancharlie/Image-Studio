@@ -120,7 +120,7 @@ def test_clear_errors(clip, tmp_path, monkeypatch):
         next(read_video("http://127.0.0.1:9/clip.mp4"))
 
     monkeypatch.setitem(sys.modules, "av", None)
-    with pytest.raises(ImportError, match=r"image-studio\[video\]"):
+    with pytest.raises(ImportError, match="pip install \"av"):
         next(read_video("any.mp4"))
 
 

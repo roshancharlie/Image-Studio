@@ -125,7 +125,7 @@ def _av():
     try:
         import av
     except ImportError:
-        raise ImportError('Video needs PyAV. Install "image-studio[video]".') from None
+        raise ImportError('Video needs PyAV: pip install "av>=17.1"') from None
     return av
 
 

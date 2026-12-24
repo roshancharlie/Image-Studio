@@ -291,7 +291,7 @@ def session(name: str, device: str = "auto"):
         import onnxruntime
     except ImportError:
         raise ImportError(
-            'Models need a runtime. Install "image-studio[cpu]" or "image-studio[gpu]".'
+            'Models need a runtime: pip install onnxruntime, or for an NVIDIA GPU "onnxruntime-gpu[cuda,cudnn]".'
         ) from None
     available = onnxruntime.get_available_providers()
     options = onnxruntime.SessionOptions()
@@ -332,13 +332,13 @@ def _explain_unused_gpu(gpu_runtime: bool) -> None:
         return
     if _installed("onnxruntime") and _installed("onnxruntime-gpu"):
         why = "onnxruntime and onnxruntime-gpu are both installed and overwrite each other's files"
-        fix = 'pip uninstall -y onnxruntime onnxruntime-gpu, then pip install "image-studio[gpu]"'
+        fix = 'pip uninstall -y onnxruntime onnxruntime-gpu, then pip install "onnxruntime-gpu[cuda,cudnn]"'
     elif not gpu_runtime:
         why = "the CPU-only onnxruntime is installed"
-        fix = 'pip uninstall -y onnxruntime, then pip install "image-studio[gpu]"'
+        fix = 'pip uninstall -y onnxruntime, then pip install "onnxruntime-gpu[cuda,cudnn]"'
     else:
         why = "CUDA could not start (see the error above)"
-        fix = 'update the NVIDIA driver, or pip install --force-reinstall "image-studio[gpu]"'
+        fix = 'update the NVIDIA driver, or pip install --force-reinstall "onnxruntime-gpu[cuda,cudnn]"'
     log.warning("An NVIDIA GPU was found but models run on the CPU: %s. To use the GPU: %s.", why, fix)
 
 

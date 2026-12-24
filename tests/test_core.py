@@ -263,10 +263,10 @@ def test_failed_download_is_never_used_and_can_be_retried(model_server, body, li
     assert models.fetch("test").read_bytes() == good
 
 
-def test_missing_runtime_names_the_extra(monkeypatch):
+def test_missing_runtime_names_the_package(monkeypatch):
     monkeypatch.setitem(sys.modules, "onnxruntime", None)
     models.session.cache_clear()
-    with pytest.raises(ImportError, match=r"image-studio\[cpu\]"):
+    with pytest.raises(ImportError, match="pip install onnxruntime"):
         models.session("birefnet-lite")
 
 
