@@ -155,6 +155,20 @@ grown by `margin` of the shorter side of its box.
 ims.blur("street.jpg", faces.boxes, style="pixelate").save("safe.jpg")
 ```
 
+**To hide people also from behind, hide the whole person.** `detect_faces` finds faces, not heads:
+
+```python
+photo = ims.load("street.jpg")
+people = ims.detect(photo, "person", quality="heavy", min_score=0.4)
+ims.blur(photo, people.boxes, style="solid").save("safe.jpg")
+```
+
+On 60 photos with 193 heads this hid 98% of the heads (at least 90% of each head), and 53 of the 55 seen from behind.
+Blurring the boxes of `detect_faces` hid 6%, as they cover the face and not the whole head. With `quality="light"` and
+`min_score=0.3` it was 95%, in about a quarter of the time. It hides much more of the picture: 15% of a typical photo,
+against under 1%. Very small people are still missed, so look at every photo before you publish it. Most of these photos
+were chosen because `detect` found people in them, so expect less on others.
+
 - No detector finds everything. If privacy matters, let a person check the result before you publish.
 - Small or hidden objects are missed most often.
 - An object outside the 80 classes can get the nearest name.
