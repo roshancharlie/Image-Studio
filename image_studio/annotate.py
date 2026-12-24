@@ -1,4 +1,4 @@
-"""Label a folder of images automatically, pick what a person should check, measure it, and split it for training."""
+"""Label a folder of images automatically, check and measure the labels, and split them for training."""
 import colorsys
 import logging
 import random
@@ -47,6 +47,45 @@ def annotate(
 def to_review(labels: dict[str, Detections], sure: float = 0.5) -> list[str]:
     """The images a person should check first: with a box that scores below `sure`, or with nothing found."""
     return [name for name, found in labels.items() if min(found.scores, default=0) < sure]
+
+
+def check_labels(labels: dict[str, Detections], folder: str | PathLike) -> dict[str, list[str]]:
+    """List the images in `folder` whose labels need a look, each with its problems. Run it before training.
+
+    The problems are "missing", "unreadable: ..." and, for a box, "outside the picture", "empty or tiny" (a side under
+    2 pixels) or "same object as box ..." (the same class, overlapping by more than 0.8). Boxes count from 0.
+    """
+    problems = {}
+    for name, found in labels.items():
+        try:
+            width, height = load(Path(folder, name)).size  # all of it, as a cut-off file has a readable start
+        except FileNotFoundError:
+            problems[name] = ["missing"]
+            continue
+        except Exception as error:  # a damaged photo can raise almost anything
+            problems[name] = [f"unreadable: {error}"]
+            continue
+        boxes, bad = found.boxes, []
+        sides = boxes[:, 2:] - boxes[:, :2]
+        areas = sides.prod(axis=1)
+        sized = (sides >= 2).all(axis=1)  # False for NaN too
+        # One pixel of slack, because label files round their numbers.
+        outside = (boxes < -1).any(axis=1) | (boxes[:, 2:] > (width + 1, height + 1)).any(axis=1)
+        for i, label in enumerate(found.labels):
+            box = f"box {i} ({label})"
+            if outside[i]:
+                bad.append(f"{box}: outside the picture")
+            if not sized[i]:
+                bad.append(f"{box}: empty or tiny")
+                continue
+            shared = shared_area(boxes[i], boxes[:i])
+            overlap = shared / (areas[i] + areas[:i] - shared)
+            twins = [j for j in np.flatnonzero((overlap > 0.8) & sized[:i]) if found.labels[j] == label]
+            if twins:
+                bad.append(f"{box}: same object as box {twins[0]}")
+        if bad:
+            problems[name] = bad
+    return problems
 
 
 def compare(

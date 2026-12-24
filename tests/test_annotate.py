@@ -86,6 +86,35 @@ def test_compare_explains_mistakes():
             ims.compare({}, {}, overlap)
 
 
+def test_check_labels(tmp_path):
+    for name in ("good.jpg", "bad.jpg", "empty.jpg"):
+        Image.new("RGB", (100, 80)).save(tmp_path / name)
+    (tmp_path / "cut.jpg").write_bytes(PHOTO.read_bytes()[:5000])
+
+    def boxes(*items):
+        labels, corners = zip(*items)
+        return ims.Detections(np.array(corners, float), np.ones(len(items)), list(labels))
+
+    labels = {
+        # On the edges, a rounding step past them, small, two classes on one object, overlapping neighbours.
+        "good.jpg": boxes(("dog", (-0.5, 0, 100.5, 80)), ("dog", (10, 10, 12, 12)), ("dog", (20, 20, 60, 60)),
+                          ("cat", (20, 20, 60, 60)), ("dog", (28, 20, 68, 60))),
+        "bad.jpg": boxes(("dog", (-3, 0, 50, 50)), ("cat", (10, 10, 11, 50)), ("cat", (10, 10, np.nan, 50)),
+                         ("owl", (20, 20, 60, 60)), ("owl", (21, 20, 61, 59)), ("fox", (90, 70, 200, 70))),
+        "empty.jpg": NOTHING,
+        "cut.jpg": NOTHING,
+        "gone.jpg": NOTHING,
+    }
+    found = ims.check_labels(labels, tmp_path)
+    assert found.pop("cut.jpg")[0].startswith("unreadable: ")
+    assert found == {
+        "bad.jpg": ["box 0 (dog): outside the picture", "box 1 (cat): empty or tiny", "box 2 (cat): empty or tiny",
+                    "box 4 (owl): same object as box 3", "box 5 (fox): outside the picture",
+                    "box 5 (fox): empty or tiny"],
+        "gone.jpg": ["missing"],
+    }
+
+
 def noise(seed):
     return Image.fromarray(np.random.default_rng(seed).integers(0, 256, (8, 8, 3), np.uint8)).resize((64, 64))
 

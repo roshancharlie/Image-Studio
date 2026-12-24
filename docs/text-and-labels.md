@@ -70,6 +70,20 @@ elsewhere along the box if it would cover another label there. Tracked objects k
 jump from frame to frame otherwise. `trails` takes what
 [`paths`](video.md#read-video-track-count) returns and shows the way each object came.
 
+`ims.check_labels(labels, folder) -> {name: [problem, ...]}`
+Lists the images whose labels need a look, such as after correcting them or reading a dataset from elsewhere. An image
+is "missing" or "unreadable: ...". A box, counted from 0, is "outside the picture" (by more than 1 pixel), "empty or
+tiny" (a side under 2 pixels) or "same object as box ..." (the same class, overlapping by more than 0.8). Images
+without boxes are fine, and images in the folder that are not in `labels` are not looked at.
+
+```python
+for name, problems in ims.check_labels(ims.read_coco("review/corrected.json"), "photos").items():
+    print(name, problems)
+```
+
+It cannot tell whether a box is on the right object or has the right class. A real small object under 2 pixels, or two
+objects of one class that nearly cover each other, are listed too.
+
 `ims.compare(labels, truth, overlap=0.5) -> {label: Score(right, wrong, missed)}`
 Counts how many boxes are right for each class, given the correct labels of the same images. A box is right if it
 overlaps a true box of its class by at least `overlap` (shared area divided by the area both cover together). A second
