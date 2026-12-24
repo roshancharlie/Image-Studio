@@ -20,6 +20,7 @@ from .reframe import reframe
 from .video import write_video
 
 _KEPT = {".jpg", ".jpeg", ".png", ".webp", ".avif"}  # other formats, such as BMP and TIFF, are saved as PNG
+_JPEG = {".jpg", ".jpeg"}  # cannot be transparent
 # Files that `blur` reads as a video.
 _VIDEOS = {".mp4", ".mov", ".mkv", ".m4v", ".avi", ".webm", ".3gp", ".mts", ".wmv", ".mpg"}
 
@@ -251,29 +252,43 @@ def _jobs(source: Path, target: Path, transparent: bool, suffix: str | None) -> 
 
     With `suffix`, every result gets it, and `target` is a folder also for one photo.
     """
-    if suffix and source.is_file():
-        if target.is_file() or target.suffix.lower() in Image.registered_extensions():
-            raise ValueError(f"{target} must be a folder: the result gets the name of the photo")
-        jobs = [(source, target / source.with_suffix(suffix).name)]
-    elif not source.is_dir():
-        if not source.exists():
-            raise ValueError(f"{source} does not exist")
-        if target.is_dir() or not target.suffix:
-            raise ValueError(f"{target} must be a file name such as result.png, because {source} is a file")
-        if target.suffix.lower() not in Image.registered_extensions():
-            raise ValueError(f"unknown image extension {target.suffix!r} in {target}")
-        if transparent and target.suffix.lower() in (".jpg", ".jpeg"):
-            raise ValueError("JPEG has no transparency: save as .png or .webp, or give a --background colour")
-        jobs = [(source, target)]
-    else:
+    if source.is_dir():
         if target.resolve().is_relative_to(source.resolve()):
             raise ValueError("the output folder must be outside the input folder")
-        jobs = []
-        for name in map(Path, image_names(source)):
-            keeps = not suffix and name.suffix.lower() in _KEPT
-            if transparent and name.suffix.lower() in (".jpg", ".jpeg"):
-                keeps = False
-            jobs.append((source / name, target / (name if keeps else name.with_suffix(suffix or ".png"))))
+        names = map(Path, image_names(source))
+        jobs = [(source / name, target / _result_name(name, transparent, suffix)) for name in names]
+    else:
+        jobs = [(source, _target_of_one(source, target, transparent, suffix))]
+    _refuse_clashes(jobs)
+    return jobs
+
+
+def _target_of_one(source: Path, target: Path, transparent: bool, suffix: str | None) -> Path:
+    if not source.exists():
+        raise ValueError(f"{source} does not exist")
+    known = Image.registered_extensions()
+    if suffix:
+        if target.is_file() or target.suffix.lower() in known:
+            raise ValueError(f"{target} must be a folder: the result gets the name of the photo")
+        return target / source.with_suffix(suffix).name
+    if target.is_dir() or not target.suffix:
+        raise ValueError(f"{target} must be a file name such as result.png, because {source} is a file")
+    if target.suffix.lower() not in known:
+        raise ValueError(f"unknown image extension {target.suffix!r} in {target}")
+    if transparent and target.suffix.lower() in _JPEG:
+        raise ValueError("JPEG has no transparency: save as .png or .webp, or give a --background colour")
+    return target
+
+
+def _result_name(name: Path, transparent: bool, suffix: str | None) -> Path:
+    extension = name.suffix.lower()
+    if suffix or extension not in _KEPT or (transparent and extension in _JPEG):
+        return name.with_suffix(suffix or ".png")
+    return name
+
+
+def _refuse_clashes(jobs: list[tuple[Path, Path]]) -> None:
+    """Stop if a result would replace an original or another result."""
     originals, taken = {photo.resolve() for photo, _ in jobs}, {}
     for photo, result in jobs:
         # `samefile`: on macOS, a.JPG and a.jpg are one file but two names.
@@ -281,7 +296,6 @@ def _jobs(source: Path, target: Path, transparent: bool, suffix: str | None) -> 
             raise ValueError(f"the original {result} would be replaced by a result; choose another output")
         if (other := taken.setdefault(str(result).lower(), photo)) != photo:
             raise ValueError(f"{other} and {photo} would both be saved as {result}; rename one")
-    return jobs
 
 
 if __name__ == "__main__":
