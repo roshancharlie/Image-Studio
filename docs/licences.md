@@ -15,7 +15,7 @@ The code is Apache 2.0. The models keep their own licences.
 | YuNet | `detect_faces` | MIT |
 | D-FINE nano for number plates ([by tinylens](https://huggingface.co/tinylens/license-plate-detector-small)) | `detect_plates` | Apache 2.0 |
 | Freepik NSFW detector ([ONNX copy by doppeltilde](https://huggingface.co/doppeltilde/nsfw_image_detector-ONNX)) | `moderate` | MIT |
-| CLIP ViT-B/32 ([ONNX copy by Xenova](https://huggingface.co/Xenova/clip-vit-base-patch32)) | `classify` (light) | MIT |
+| CLIP ViT-B/32 ([ONNX copy by Xenova](https://huggingface.co/Xenova/clip-vit-base-patch32)) | `classify` (light), `find_duplicates` with `cropped=True` | MIT |
 | SigLIP 2 base ([ONNX copy by onnx-community](https://huggingface.co/onnx-community/siglip2-base-patch16-224-ONNX)) | `classify` (heavy) | Apache 2.0 |
 | PP-OCRv6 small detection and recognition, and its character list | `read_text` | Apache 2.0 |
 | PP-OCRv6 medium detection and recognition | `read_text(quality="heavy")` | Apache 2.0 |

@@ -248,11 +248,23 @@ pixels. These are numbers, not a verdict: a night scene is dark on purpose.
 ims.exposure("photo.jpg")                  # Exposure(brightness=0.44, dark=0.0, bright=0.04)
 ```
 
-`ims.find_duplicates(images, max_distance=6, turned=False) -> list[list[int]]`
+`ims.find_duplicates(images, max_distance=6, turned=False, cropped=False) -> list[list[int]]`
 Groups the positions of images that look the same, also after resizing, recompression and small colour changes.
-`turned=True` also finds copies that are mirrored, upside down or on their side. Cropped copies are not matched.
+`turned=True` also finds copies that are mirrored, upside down or on their side.
 `max_distance` is how many of 64 fingerprint bits may differ.
 
 ```python
 ims.find_duplicates(["a.jpg", "b.jpg", "c.jpg"])    # [[0, 1]]
 ```
+
+`cropped=True` also finds photos that are cut out of a larger one, but not if they are mirrored or turned as well. Each
+group then starts with the photo that holds the others, so that is the one to keep.
+
+- On 175 photos and their crops it found 161 of the crops that kept 60% of the photo, 164 at 80% and 154 at 40%, and
+  joined no two different photos. Without it, 0 to 5 were found.
+- **For photos, not for screenshots or forms.** Windows of one program with little text in them were joined in up to 92
+  of 135 pairs. Pages that differ in one number are joined too, and so are most copies with a very small change.
+  Look at the groups before you delete anything.
+- Crops of very plain pictures, such as a clear sky, are not found.
+- It needs the CLIP model that `classify` uses, takes about 0.2 s a photo on a laptop CPU, and about 0.3 MB of memory
+  for each one.

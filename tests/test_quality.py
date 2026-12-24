@@ -5,6 +5,7 @@ import pytest
 from PIL import Image, ImageFilter
 
 import image_studio as ims
+from image_studio import quality
 
 PHOTO = Path(__file__).with_name("demo.jpg")
 
@@ -79,3 +80,34 @@ def test_check_folder_with_photos_of_one_size_one_large_or_none_readable(tmp_pat
     for path in tmp_path.iterdir():
         path.write_bytes(b"")
     assert len(ims.check_folder(tmp_path)) == 4
+
+
+@pytest.fixture
+def same_features(monkeypatch):
+    """CLIP finds every photo as near as any other, so the comparison of the pixels decides alone."""
+    monkeypatch.setattr(quality, "_image_features", lambda photo, size: np.ones(4, np.float32) / 2)
+
+
+def test_find_duplicates_that_are_cropped(same_features):
+    photo = ims.load(PHOTO)
+    width, height = photo.size
+    part = photo.crop((width // 5, height // 6, width * 19 // 20, height * 17 // 20))
+    smaller = part.crop((0, 0, part.width * 4 // 5, part.height * 4 // 5)).resize((part.width // 2, part.height // 2))
+    other = Image.fromarray(np.random.default_rng(0).integers(0, 256, (300, 400, 3), np.uint8))
+    images = [part, other, photo, smaller]
+    assert ims.find_duplicates(images, cropped=True) == [[2, 0, 3]]  # the whole photo first
+    assert ims.find_duplicates(images) == []
+    assert ims.find_duplicates([], cropped=True) == ims.find_duplicates([photo], cropped=True) == []
+
+
+def test_a_changed_part_or_a_plain_picture_is_not_a_crop(same_features):
+    photo = ims.load(PHOTO)
+    width, height = photo.size
+    part = photo.crop((width // 5, height // 6, width * 19 // 20, height * 17 // 20))
+    side = part.width // 6
+    part.paste("white", (part.width // 2, part.height // 2, part.width // 2 + side, part.height // 2 + side))
+    noise = np.random.default_rng(0).normal(0, 3, (2, 300, 300))
+    skies = [Image.fromarray((np.linspace(low, 240, 300)[:, None] + grain).astype(np.uint8))
+             for low, grain in zip((90, 140), noise)]
+    assert ims.find_duplicates([photo, part], cropped=True) == []
+    assert ims.find_duplicates(skies, max_distance=-1, cropped=True) == []
