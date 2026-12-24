@@ -103,7 +103,7 @@ def _colour(text: str) -> str:
     try:
         ImageColor.getrgb(text)
     except ValueError as error:
-        raise argparse.ArgumentTypeError(str(error))
+        raise argparse.ArgumentTypeError(str(error)) from None
     return text
 
 
@@ -111,7 +111,7 @@ def _size(text: str) -> tuple[int, int]:
     try:
         width, height = map(int, text.lower().split("x"))
     except ValueError:
-        raise argparse.ArgumentTypeError(f"{text!r} is not a size such as 1080x1920")
+        raise argparse.ArgumentTypeError(f"{text!r} is not a size such as 1080x1920") from None
     return width, height
 
 

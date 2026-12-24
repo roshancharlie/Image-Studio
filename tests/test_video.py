@@ -187,3 +187,20 @@ def test_a_failed_write_leaves_the_old_file(tmp_path):
     with pytest.raises(ValueError):
         write_video(tmp_path / "clip.gif", [(0, small)])
     assert path.read_bytes() == b"old" and len(list(tmp_path.iterdir())) == 1
+
+
+def test_sound_from_a_video_without_a_readable_frame(tmp_path):
+    av = pytest.importorskip("av")
+    source, copy = tmp_path / "source.mkv", tmp_path / "copy.mp4"
+    with av.open(str(source), "w") as container:
+        picture = container.add_stream("mpeg4", rate=10).codec_context
+        picture.width, picture.height, picture.pix_fmt = 64, 64, "yuv420p"
+        stream = container.add_stream("aac", rate=48_000, layout="stereo")
+        for number in range(20):
+            sound = av.AudioFrame.from_ndarray(np.zeros((2, 1024), np.float32), format="fltp", layout="stereo")
+            sound.sample_rate, sound.pts = 48_000, number * 1024
+            container.mux(stream.encode(sound))
+        container.mux(stream.encode())
+    write_video(copy, [(number / 10, Image.new("RGB", (64, 64))) for number in range(3)], sound=source)
+    with av.open(str(copy)) as container:
+        assert [stream.type for stream in container.streams] == ["video", "audio"]

@@ -103,7 +103,8 @@ def _sound(av, container, path) -> Iterator[tuple[float, list]]:
     """Yield (seconds, packets) of the sound of a video, as AAC, on the clock of `read_video`."""
     with _open(path) as source:  # `read_video` counts from the first frame, which can come after the first sound
         seen = source.streams.best("video")
-        start = next(_decode(source, seen)).time or 0 if seen else 0
+        first = next(_decode(source, seen), None) if seen else None
+        start = first.time or 0 if first else 0
     with _open(path) as source:
         heard = source.streams.best("audio")
         if heard is None:
