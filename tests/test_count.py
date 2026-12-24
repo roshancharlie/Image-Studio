@@ -1,7 +1,8 @@
 import numpy as np
 import pytest
+from PIL import Image
 
-from image_studio.count import count_crossings, crossings, in_zone, paths, time_in_zone
+from image_studio.count import count_crossings, crossings, heatmap, in_zone, paths, time_in_zone
 from image_studio.detect import Detections
 
 LINE = (0, 100), (200, 100)  # drawn from left to right, so down is entering
@@ -101,6 +102,20 @@ def test_zone_lists_the_ids_inside_for_each_frame():
 ])
 def test_time_in_zone(points, seconds):
     assert time_in_zone(walk(*points), SQUARE, [0, 0.1, 2, 2.5]) == pytest.approx(seconds)
+
+
+def test_heatmap_is_hottest_where_an_object_stood():
+    grey = Image.new("RGB", (400, 200), (128, 128, 128))
+    tracks = [frame((1, 300, 120), (2, 5 * i, 60)) for i in range(40)]  # 1 stands still, 2 walks past
+
+    heat = np.asarray(heatmap(grey, iter(tracks))).astype(int)
+
+    y, x = np.unravel_index((heat[..., 0] - heat[..., 1]).argmax(), (200, 400))
+    assert abs(x - 300) <= 4 and abs(y - 120) <= 4
+    assert heat[60, 100, 2] > 128 + 10  # the walk shows, in blue
+    assert (heat[190, 20] == 128).all()  # nobody was here
+    assert heatmap(grey, [frame((1, 450, 200))]).size == grey.size  # partly outside the picture
+    assert (np.asarray(heatmap(grey, [frame()])) == 128).all()
 
 
 def test_nothing_found():

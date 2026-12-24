@@ -1,4 +1,4 @@
-"""Count tracked objects: their paths, line crossings, and the time they spend in a zone.
+"""Count tracked objects: their paths, line crossings, the time they spend in a zone, and a map of where they were.
 
 An object is where it touches the ground: the bottom centre of its box. `tracks` is what `track` yields, one
 `Detections` per frame. Put it in a list first if you want to call more than one function on it.
@@ -8,8 +8,10 @@ from collections.abc import Iterable, Sequence
 from typing import NamedTuple
 
 import numpy as np
+from PIL import Image
 
 from .detect import Detections
+from .image import ImageInput, load, to_rgb
 
 # How far past the line an object must be, as a share of its height. Boxes shake by a few percent of their size.
 _MARGIN = 0.1
@@ -110,6 +112,29 @@ def time_in_zone(
         if inside.any():
             seconds[number] = float(np.diff(times[frames])[inside[:-1] & inside[1:]].sum())
     return seconds
+
+
+def heatmap(image: ImageInput, tracks: Iterable[Detections]) -> Image.Image:
+    """Tint `image`, one of the frames, where objects were: from blue for a short time to red for the longest.
+
+    Every frame an object is seen in counts the same, so one that stands still adds up. Ids are not needed.
+    """
+    result = to_rgb(load(image))
+    width, height = result.size
+    points = np.concatenate([np.empty((0, 2)), *(ground_points(found.boxes) for found in tracks)])
+    if not len(points):
+        return result
+    spread = max(width, height) / 50  # pixels, about the shaking of a box
+    shape = [max(1, round(4 * side / spread)) for side in (height, width)]  # a coarse grid, 4 cells for each spread
+    x, y = points.T
+    heat, *edges = np.histogram2d(y.clip(0, height), x.clip(0, width), shape, [(0, height), (0, width)])
+    down, across = (np.exp(-(((side[:-1, None] - side[:-1]) / spread) ** 2) / 2) for side in edges)
+    heat = down @ heat @ across  # a Gaussian blur, first down and then across
+    heat = np.asarray(Image.fromarray((heat / heat.max()).astype(np.float32)).resize(result.size, Image.BILINEAR))
+    ramp = (0, 0, 255, 255), (0, 255, 255, 0), (255, 255, 0, 0)  # red, green and blue of: blue, cyan, yellow, red
+    colour = np.stack([np.interp(heat, (0, 1 / 3, 2 / 3, 1), stops) for stops in ramp], axis=2)
+    strength = 0.7 * np.sqrt(heat)[..., None]  # the root keeps short visits visible
+    return Image.fromarray((np.asarray(result) * (1 - strength) + colour * strength).round().astype(np.uint8))
 
 
 def _checked(found: Detections) -> tuple[np.ndarray, np.ndarray]:

@@ -118,6 +118,20 @@ inside at both.
 ims.time_in_zone(tracks, zone, times)      # {1: 4.2, 3: 0.8}
 ```
 
+`ims.heatmap(image, tracks)`
+Returns the image tinted where objects were, from blue over green and yellow to red for the busiest place.
+`image` is a frame of the video, the same size as the ones you searched.
+
+```python
+seconds, image = next(ims.read_video("street.mp4"))
+ims.heatmap(image, tracks).save("heat.png")
+```
+
+It shows time, not visitors: every frame an object is seen in counts the same, so one person who stands still can
+outshine many who walk past. The colours are relative to the busiest place, so do not compare them between two videos.
+It is only useful if the camera stands still.
+Every object in `tracks` counts, so detect only the classes you want: chairs and traffic lights never move.
+
 ## Hide faces in a video
 
 ```
