@@ -1,38 +1,60 @@
 # Image Studio
 
-Image and video tools as plain Python functions: editing, background removal, detection, tracking, text reading
-and training labels.
+A Python library for everyday work on photos and videos: remove backgrounds, find and blur faces, read text, count
+objects and make training labels. Each job is one function, and the models run on your own computer.
 
 [![Licence: Apache 2.0](https://img.shields.io/badge/licence-Apache%202.0-blue)](LICENSE)
 ![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)
+
+![A drawn bottle on a table, the same bottle with the background removed, and two ads made from it: a square one and a
+tall story with the words FRESH LIME](docs/pictures/product.jpg)
 
 The code is Apache 2.0. **The models keep their own licences, and not all are free for commercial use**:
 read [Licences](#licences) before you build a product.
 
 ## Install
 
-Needs Python 3.11 or newer. From a clone of this repository:
+Needs Python 3.11 or newer and [git](https://git-scm.com/downloads). The package is not on PyPI, so install it from
+GitHub:
 
 ```
-pip install ".[cpu]"
+pip install "image-studio[cpu] @ git+https://github.com/roshancharlie/Image-Studio"
 ```
 
-`pip install .` is enough for the edit and quality functions. Extras:
+The part in square brackets picks the extras:
 
 - `cpu`: onnxruntime, for everything that uses a model.
 - `gpu`: onnxruntime-gpu with CUDA and cuDNN, for NVIDIA cards. Install `cpu` or `gpu`, never both.
-- `video`: PyAV, for reading and writing video.
+- `video`: PyAV, for reading and writing video, as in `[cpu,video]`.
 
-On an NVIDIA card (driver 580 or newer):
+The edit and quality functions need no extra. On an NVIDIA card (driver 580 or newer):
 
 ```
 pip uninstall -y onnxruntime
-pip install ".[gpu]"
+pip install "image-studio[gpu] @ git+https://github.com/roshancharlie/Image-Studio"
 ```
 
 Details and measured speed-ups are in [Install and GPU](docs/install.md#nvidia-gpu).
 
-## Quickstart
+## First run
+
+This draws its own picture, so you need no file. The first run downloads the text models (32 MB).
+
+```python
+import image_studio as ims
+from PIL import Image, ImageDraw, ImageFont
+
+page = Image.new("RGB", (600, 160), "white")
+ImageDraw.Draw(page).text((40, 50), "Hello from Image Studio", "black", ImageFont.load_default(40))
+print(ims.read_text(page).texts)  # ['Hello from Image Studio']
+```
+
+The same function on a drawn receipt:
+
+![A drawn shop receipt with a box around each line of text, next to the list of lines that read_text returned: the
+shop name, date, four items with prices, the total and Thank you](docs/pictures/text.jpg)
+
+Then try your own photos:
 
 ```python
 import image_studio as ims
@@ -47,6 +69,20 @@ Functions that take an image accept a path, encoded bytes, a PIL image or a uint
 arrays are BGR: flip them first with `array[..., ::-1]`. Models download on first use, are checked against a fixed
 SHA-256, and work offline after that. Only `match_face` needs a free
 [Hugging Face login](docs/install.md#models-that-need-a-hugging-face-login).
+
+## Command line
+
+The most used functions also work on one photo, a folder or a video without Python:
+
+```
+image-studio blur photos safe --faces --plates
+image-studio remove-background photos cutouts
+image-studio convert iphone-exports jpegs --to jpg --max-bytes 500000
+image-studio check photos
+```
+
+Check blurred results before you publish them: faces and plates get missed. All commands and options are in
+[Command line](docs/command-line.md).
 
 ## Features
 
@@ -93,7 +129,7 @@ found = ims.read_text("receipt.jpg")
 print("\n".join(found.texts))
 ```
 
-Count people crossing a line in a video (needs `pip install ".[cpu,video]"`):
+Count people crossing a line in a video (needs the `cpu` and `video` extras):
 
 ```python
 frames = ims.read_video("street.mp4", fps=10)
@@ -121,6 +157,7 @@ ims.write_yolo(ims.split(labels, "photos"), "photos", "dataset")
 
 - **Number plates get missed**, so check every photo before you publish it. On Nepali motorbikes only 10% of plates
   were hidden ([measured rates](docs/detection.md#detect-objects-and-faces)).
+- **`read_text` can mix up the order on a tilted page**, such as giving a price before its item. Check rows you pair up.
 - No detector finds everything. Small or hidden objects are missed most often.
 - **Labels are a first draft.** On 150 COCO photos, `annotate` found 70% of the labelled objects, and 65% of its boxes
   were right.
@@ -139,14 +176,19 @@ ims.write_yolo(ims.split(labels, "photos"), "photos", "dataset")
 - [Model licences](docs/licences.md)
 - [Examples](examples/README.md): scripts to run and change
 
-## Develop
+## Tests and problems
 
 ```
+git clone https://github.com/roshancharlie/Image-Studio
+cd Image-Studio
 pip install -e ".[cpu,dev]"
 pytest
 ```
 
 The tests need no network and no model files.
+
+Found a bug or a wrong result? [Open an issue](https://github.com/roshancharlie/Image-Studio/issues) with your system,
+Python version, the call you made and the full error. Do not attach private photos: issues are public.
 
 ## Licences
 

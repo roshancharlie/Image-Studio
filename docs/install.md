@@ -10,6 +10,12 @@ Needs Python 3.11 or newer. From a clone of this repository:
 pip install ".[cpu]"
 ```
 
+Without a clone, pip can install straight from GitHub (needs git). Put the extras in the same brackets:
+
+```
+pip install "image-studio[cpu] @ git+https://github.com/roshancharlie/Image-Studio"
+```
+
 `pip install .` is enough for the edit and quality functions. Extras:
 
 - `cpu`: onnxruntime, for everything that uses a model.
@@ -63,7 +69,9 @@ The token is sent to huggingface.co only, and only when a download asks for it. 
 
 ```
 pip install -e ".[cpu,dev]"
+pre-commit install
 pytest
 ```
 
-The tests need no network and no model files.
+The tests need no network and no model files. `pre-commit install` checks the layout and code with ruff before each
+commit.

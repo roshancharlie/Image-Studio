@@ -146,6 +146,7 @@ def test_read_text_refuses_a_quality_it_does_not_have(models, arguments, message
 def test_writing_on_a_see_through_picture_stays_visible(monkeypatch, ink, behind):
     seen = []
     monkeypatch.setattr(ocr, "_find_lines", lambda photo, detector: seen.append(photo) or np.zeros((0, 4, 2)))
+    monkeypatch.setattr(ocr, "_recognize", lambda lines, *names: ([], np.zeros(0)))
     picture = Image.new("RGBA", (60, 40))
     picture.paste(ink, (10, 10, 50, 20))
     ims.read_text(picture)
