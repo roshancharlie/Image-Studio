@@ -213,7 +213,7 @@ def _crop(photo: Image.Image, box: np.ndarray) -> Image.Image:
 @lru_cache(maxsize=None)
 def _characters(name: str) -> list[str]:
     """The recognizer's outputs: number 0 means "no letter here", the last one is a space."""
-    return ["", *files(__package__).joinpath(name).read_text("utf-8").split("\n")[:-1], " "]
+    return ["", *files(__package__).joinpath("assets", name).read_text("utf-8").split("\n")[:-1], " "]
 
 
 def _recognize(lines: list[Image.Image], model: str, characters: str, batch: int = 6) -> tuple[list[str], np.ndarray]:
