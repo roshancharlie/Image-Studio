@@ -39,13 +39,20 @@ def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="image-studio", description="Edit or check a photo or a folder of photos.")
     commands = parser.add_subparsers(required=True, metavar="command")
 
-    def command(name: str, run: Callable, about: str, what: str = "a photo, or a folder with photos"):
+    def command(name: str, run: Callable, about: str, what: str = "a photo, or a folder with photos",
+                where: str = "where to save: a file for a file, a folder for a folder"):
         added = commands.add_parser(name, help=about, description=about)
         added.add_argument("input", type=Path, help=what)
-        added.add_argument("output", type=Path, help="where to save: a file for a file, a folder for a folder")
+        added.add_argument("output", type=Path, help=where)
         added.add_argument("--overwrite", action="store_true", help="replace results that exist; normally skipped")
         added.set_defaults(run=run)
         return added
+
+    about = "Save photos in another format, without GPS position, camera details and comments."
+    change = command("convert", _convert, about, where="the folder to save into")
+    change.add_argument("--to", choices=["jpg", "png", "webp", "avif"], required=True)
+    change.add_argument("--quality", type=int, choices=range(1, 101), default=85, metavar="1-100", help="normally 85")
+    change.add_argument("--max-bytes", type=int, help="lower the quality until the file fits; never resizes")
 
     about = "Hide faces, number plates or objects. What it never finds stays visible: check the result."
     hide = command("blur", _blur, about, "a photo, a folder with photos (videos in it are left out), or a video")
@@ -174,6 +181,11 @@ def _erase(options) -> int:
     return _each(options, edit)
 
 
+def _convert(options) -> int:
+    how = {"quality": options.quality, "max_bytes": options.max_bytes}
+    return _each(options, lambda photo: (photo, "done"), suffix=f".{options.to}", **how)
+
+
 def _upscale(options) -> int:
     return _each(options, lambda photo: (upscale(photo, options.scale), "done"))
 
@@ -201,10 +213,13 @@ def _check(options) -> int:
     return 0
 
 
-def _each(options, edit: Callable[[Image.Image], tuple[Image.Image, str]], transparent: bool = False) -> int:
+def _each(
+    options, edit: Callable[[Image.Image], tuple[Image.Image, str]], transparent: bool = False,
+    suffix: str | None = None, **saving
+) -> int:
     """Edit every photo and save it. One that fails is reported and does not stop the others."""
     failed = skipped = 0
-    jobs = _jobs(options.input, options.output, transparent)
+    jobs = _jobs(options.input, options.output, transparent, suffix)
     for source, target in jobs:
         if target.exists() and not options.overwrite:
             print(f"{target}: skipped, it exists already")
@@ -213,7 +228,7 @@ def _each(options, edit: Callable[[Image.Image], tuple[Image.Image, str]], trans
         try:
             result, note = edit(load(source))
             target.parent.mkdir(parents=True, exist_ok=True)
-            save(result, target)
+            save(result, target, **saving)
         except ImportError:
             raise  # nothing will work without the missing package
         except Exception as error:  # a damaged photo can raise almost anything
@@ -225,9 +240,16 @@ def _each(options, edit: Callable[[Image.Image], tuple[Image.Image, str]], trans
     return 1 if failed else 0
 
 
-def _jobs(source: Path, target: Path, transparent: bool) -> list[tuple[Path, Path]]:
-    """Each photo and where its result goes. The originals are never a target."""
-    if not source.is_dir():
+def _jobs(source: Path, target: Path, transparent: bool, suffix: str | None) -> list[tuple[Path, Path]]:
+    """Each photo and where its result goes. The originals are never a target.
+
+    With `suffix`, every result gets it, and `target` is a folder also for one photo.
+    """
+    if suffix and source.is_file():
+        if target.is_file() or target.suffix.lower() in Image.registered_extensions():
+            raise ValueError(f"{target} must be a folder: the result gets the name of the photo")
+        jobs = [(source, target / source.with_suffix(suffix).name)]
+    elif not source.is_dir():
         if not source.exists():
             raise ValueError(f"{source} does not exist")
         if target.is_dir() or not target.suffix:
@@ -242,11 +264,14 @@ def _jobs(source: Path, target: Path, transparent: bool) -> list[tuple[Path, Pat
             raise ValueError("the output folder must be outside the input folder")
         jobs = []
         for name in map(Path, image_names(source)):
-            keeps = name.suffix.lower() in _KEPT and not (transparent and name.suffix.lower() in (".jpg", ".jpeg"))
-            jobs.append((source / name, target / (name if keeps else name.with_suffix(".png"))))
+            keeps = not suffix and name.suffix.lower() in _KEPT
+            if transparent and name.suffix.lower() in (".jpg", ".jpeg"):
+                keeps = False
+            jobs.append((source / name, target / (name if keeps else name.with_suffix(suffix or ".png"))))
     originals, taken = {photo.resolve() for photo, _ in jobs}, {}
     for photo, result in jobs:
-        if result.resolve() in originals:
+        # `samefile`: on macOS, a.JPG and a.jpg are one file but two names.
+        if result.resolve() in originals or (result.exists() and result.samefile(photo)):
             raise ValueError(f"the original {result} would be replaced by a result; choose another output")
         if (other := taken.setdefault(str(result).lower(), photo)) != photo:
             raise ValueError(f"{other} and {photo} would both be saved as {result}; rename one")

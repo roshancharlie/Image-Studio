@@ -104,6 +104,39 @@ def test_wrong_values_stop_before_the_first_photo(photos, capsys, option):
     assert option[1] in capsys.readouterr().err and not (photos / "out").exists()
 
 
+def test_convert_a_folder_past_a_damaged_photo(photos, capsys):
+    Image.new("RGBA", (40, 30)).save(photos / "in" / "clear.png")
+    before = {p: p.read_bytes() for p in (photos / "in").rglob("*") if p.is_file()}
+    assert run(photos, "convert", "in", "out", "--to", "jpg") == 1
+    assert "broken.jpg: FAILED" in capsys.readouterr().err
+    results = sorted(p.relative_to(photos / "out").as_posix() for p in (photos / "out").rglob("*.*"))
+    assert results == ["a.jpg", "clear.jpg", "more/b.jpg"]
+    assert Image.open(photos / "out" / "clear.jpg").getpixel((5, 5)) == (255, 255, 255)
+    assert {p: p.read_bytes() for p in before} == before
+
+
+def test_convert_one_photo_into_a_folder(photos, capsys):
+    for _ in range(2):
+        assert run(photos, "convert", "in/a.jpg", "out", "--to", "webp") == 0
+    assert "1 skipped" in capsys.readouterr().out and Image.open(photos / "out" / "a.webp").format == "WEBP"
+
+
+@pytest.mark.parametrize("arguments, message", [
+    (("in/a.jpg", "in"), "would be replaced"), (("in/a.jpg", "x.png"), "must be a folder"),
+    (("in", "in/new"), "outside")])
+def test_convert_never_replaces_an_original(photos, capsys, arguments, message):
+    before = sorted(photos.rglob("*"))
+    assert cli.main(["convert", *(str(photos / a) for a in arguments), "--to", "jpg", "--overwrite"]) == 1
+    assert message in capsys.readouterr().err and sorted(photos.rglob("*")) == before
+
+
+def test_convert_passes_quality_and_size_to_save(photos, monkeypatch):
+    asked = []
+    monkeypatch.setattr(cli, "save", lambda image, path, **how: asked.append(how))
+    assert run(photos, "convert", "in/a.jpg", "out", "--to", "jpg", "--quality", "60", "--max-bytes", "9000") == 0
+    assert asked == [{"quality": 60, "max_bytes": 9000}]
+
+
 def test_two_photos_never_share_a_result(photos, capsys):
     Image.new("RGB", (40, 30)).save(photos / "in" / "a.png")
     assert run(photos, "remove-background", "in", "out") == 1

@@ -10,6 +10,7 @@ image-studio blur crowds safe --objects person --sliced
 image-studio blur photos safe --find "helmet,number plate"
 image-studio blur video.mp4 safe.mp4 --faces
 image-studio check photos
+image-studio convert iphone-exports jpegs --to jpg --max-bytes 500000
 image-studio remove-background photos cutouts
 image-studio remove-background shoe.jpg shoe-white.jpg --background white --quality heavy
 image-studio erase street.jpg empty.png --objects person
@@ -39,6 +40,12 @@ image-studio reframe wide.mp4 tall.mp4 --size 1080x1920
   things. See [Detect](detection.md#detect-objects-and-faces).
 - `--find` takes any English name, also outside the 80 classes. It takes about 2.5 s per name and photo, and goes by
   the main word, so check the results. See [Detect](detection.md#detect-objects-and-faces).
+- `convert` saves a photo or a folder as jpg, png, webp or avif, into an output folder, also for one photo. The photo
+  is turned upright and its GPS position, camera details and comments are removed. `--quality` is 1 to 100, normally 85;
+  `--max-bytes` lowers it until the file fits and never resizes. PNG has no quality to lower, so there a photo over the
+  limit fails. In JPEG, see-through parts become white. Only the first frame of an animation is kept. Two photos that
+  would get one name, such as a.jpg and a.png, stop the run before it starts: rename one. HEIC photos cannot be read
+  and are reported as failed.
 - `check` lists photos that may need a look, such as blurry ones, copies and damaged files. It changes nothing, and the
   exit code is 0 also when it lists some. See [Check quality](images.md#check-quality).
-- Needs the `cpu` or `gpu` extra, and `video` for videos. `check` needs neither. See [Install](install.md).
+- Needs the `cpu` or `gpu` extra, and `video` for videos. `check` and `convert` need neither. See [Install](install.md).
