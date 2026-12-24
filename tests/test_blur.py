@@ -1,6 +1,6 @@
 import numpy as np
 import pytest
-from PIL import Image
+from PIL import Image, ImageDraw, ImageFont
 
 import image_studio as ims
 
@@ -65,3 +65,16 @@ def test_masks_must_fit_the_boxes_and_the_image():
 def test_unknown_style():
     with pytest.raises(ValueError, match="style"):
         ims.blur(NOISE, [BOX], "gaussian")
+
+
+def test_a_jpeg_keeps_traces_of_text_just_outside_a_tight_box():
+    """Why docs/detection.md says to spare 8 pixels around black text."""
+    def hidden(digit, spare):
+        photo = Image.new("L", (64, 64), 255)
+        ImageDraw.Draw(photo).text((21, 21), digit, 0, ImageFont.load_default(16))
+        data = ims.encode(photo, "jpeg", quality=75)
+        box = ImageDraw.Draw(photo).textbbox((21, 21), "0", ImageFont.load_default(16))
+        return np.asarray(ims.blur(data, [np.add(box, (-spare, -spare, spare, spare))], "solid", margin=0))
+
+    assert (hidden("1", 0) != hidden("8", 0)).any()
+    assert (hidden("1", 8) == hidden("8", 8)).all()

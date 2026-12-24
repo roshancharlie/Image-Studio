@@ -169,6 +169,12 @@ Blurring the boxes of `detect_faces` hid 6%, as they cover the face and not the 
 against under 1%. Very small people are still missed, so look at every photo before you publish it. Most of these photos
 were chosen because `detect` found people in them, so expect less on others.
 
+**To hide text, such as a card number, use "solid" and spare room around it.** A blur keeps average colours: in our test
+they named a hidden digit every time when the font and place were known. JPEG also spreads a mark over its block of 8x8
+pixels (16x16 for colour), past a tight box, and saving does not remove that. So add 8 pixels on every side of black
+text and 16 of coloured text: `ims.blur(photo, boxes + (-16, -16, 16, 16), style="solid")`. With less, the pixels
+outside the box still told digits apart.
+
 - No detector finds everything. If privacy matters, let a person check the result before you publish.
 - Small or hidden objects are missed most often.
 - An object outside the 80 classes can get the nearest name.
