@@ -3,7 +3,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from PIL import Image
+from PIL import Image, ImageDraw
 
 import image_studio as ims
 
@@ -132,6 +132,26 @@ def test_draw_marks_the_box_edge_only():
     changed = (result != 255).any(axis=2)
     assert changed[100:201, 100].all() and changed[200, 100:301].all() and not changed[105:195, 105:295].any()
     assert image.getextrema() == ((255, 255),) * 3
+
+
+@pytest.mark.parametrize("ids", [None, np.arange(5)])
+def test_draw_labels_make_room_only_without_ids(monkeypatch, ids):
+    painted, paint = [], ImageDraw.ImageDraw.rectangle
+    monkeypatch.setattr(ImageDraw.ImageDraw, "rectangle", lambda pen, place, fill=None, **rest: (
+        painted.append(place) if fill else None, paint(pen, place, fill, **rest)))
+    boxes = np.array([[100.0, 100, 300, 200]] * 4 + [[360, 0, 399, 20]])
+
+    ims.draw(Image.new("RGB", (400, 300)), ims.Detections(boxes, np.linspace(0.9, 0.5, 5), ["dog"] * 5, ids))
+
+    *others, best = painted  # the best is drawn last
+    assert best[0] == 100 and best[3] == 100  # its usual place, on top of the box
+    if ids is not None:  # they would jump around in a video
+        assert others[1:] == [best] * 3
+        return
+    for i, (left, top, right, bottom) in enumerate(painted):
+        assert 0 <= left and 0 <= top and right <= 400 and bottom <= 300
+        for x, y, x_end, y_end in painted[:i]:
+            assert right <= x or x_end <= left or bottom <= y or y_end <= top
 
 
 def test_draw_tints_the_outlines_under_the_boxes():

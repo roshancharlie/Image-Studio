@@ -51,7 +51,9 @@ for name in ims.to_review(labels):
 
 `ims.draw(image, detections, trails=None)`
 Returns the image with boxes, labels, scores and ids (if any) drawn on it. Outlines (`masks`, from `segment`) are
-tinted half transparent under the boxes. A label has the same colour in every image. `trails` takes what
+tinted half transparent under the boxes. A label has the same colour in every image. It sits above its box, or
+elsewhere along the box if it would cover another label there. Tracked objects keep it above the box, because it would
+jump from frame to frame otherwise. `trails` takes what
 [`paths`](video.md#read-video-track-count) returns and shows the way each object came.
 
 `ims.compare(labels, truth, overlap=0.5) -> {label: Score(right, wrong, missed)}`

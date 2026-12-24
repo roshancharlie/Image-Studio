@@ -139,20 +139,35 @@ def draw(
             for part in np.split(points, np.flatnonzero(np.diff(frames) > 1) + 1):
                 if len(part) > 1:
                     pen.line(part.ravel().tolist(), fill=_colour(label), width=line, joint="curve")
-    found = list(zip(detections.boxes, detections.scores, detections.labels, ids, masks))
-    for box, score, label, number, mask in reversed(found):  # the best is drawn last, on top
+    texts, places = [], []
+    for box, score, label, number in zip(detections.boxes, detections.scores, detections.labels, ids):
+        texts.append(f"{label} {score:.2f}" if number is None else f"{label} #{number} {score:.2f}")
+        _, _, width, height = pen.textbbox((0, 0), texts[-1], font)
+        taken = places if detections.ids is None else []  # in a video, labels that make room jump from frame to frame
+        places.append(_label_place(box.tolist(), width + 2 * line, height + line, result.size, taken))
+    found = list(zip(detections.boxes, detections.labels, masks, texts, places))
+    for box, label, mask, text, place in reversed(found):  # the best is drawn last, on top
         colour = _colour(label)
-        text = f"{label} {score:.2f}" if number is None else f"{label} #{number} {score:.2f}"
-        left, top, right, bottom = box.tolist()
         if mask is not None:  # half transparent, in place so that `pen` keeps drawing on the same image
             result.paste(colour, mask=Image.fromarray(np.where(mask, 128, 0).astype(np.uint8)))
-        pen.rectangle((left, top, right, bottom), outline=colour, width=line)
-        _, _, width, height = pen.textbbox((0, 0), text, font)
-        x = max(0, min(left, result.width - width - 2 * line))
-        y = top - height - line if top >= height + line else top  # inside the box when there is no room above
-        pen.rectangle((x, y, x + width + 2 * line, y + height + line), fill=colour)
-        pen.text((x + line, y), text, "black", font)
+        pen.rectangle(box.tolist(), outline=colour, width=line)
+        pen.rectangle(place, fill=colour)
+        pen.text((place[0] + line, place[1]), text, "black", font)
     return result
+
+
+def _label_place(
+    box: list[float], width: float, height: float, size: tuple[int, int], taken: list[tuple[float, ...]]
+) -> tuple[float, ...]:
+    """Where a label covers the least of those in `taken`, always touching its box. Above its left corner if free."""
+    left, top, right, bottom = box
+    places = [(left, top - height if top >= height else top)]  # inside the box when there is no room above
+    places += [(x, y) for y in (top - height, top, bottom - height, bottom)
+               for x in (left, right - width, right, left - width) if 0 <= y <= size[1] - height]
+    corners = [(max(0, min(x, size[0] - width)), y) for x, y in places]
+    places = [(x, y, x + width, y + height) for x, y in corners]
+    others = np.array(taken).reshape(-1, 4)
+    return min(places, key=lambda place: shared_area(np.array(place), others).sum())  # the first one in a tie
 
 
 def _colour(label: str) -> tuple[int, ...]:
