@@ -137,6 +137,7 @@ ims.write_yolo(ims.split(labels, "photos"), "photos", "dataset")
 - [Video, tracking and measurement](docs/video.md)
 - [Text and labels](docs/text-and-labels.md)
 - [Model licences](docs/licences.md)
+- [Examples](examples/README.md): scripts to run and change
 
 ## Develop
 
