@@ -232,6 +232,23 @@ ims.area([(500, 600), (700, 600), (690, 520), (520, 520)], ground)    # about 17
 ims.area(mask, ground)
 ```
 
+`ims.camera_shift(reference, frame) -> tuple[float, float] | None`
+How far the picture moved from `reference` to `frame`, as (x, y) pixels, or None if it cannot tell. Use it to check that
+the camera still stands where it stood when you placed the marks. Compare with that frame, not with the one before, or
+a slow drift stays unseen. Both pictures must have the same size.
+
+```python
+moved = ims.camera_shift(first_frame, image)
+if moved is None or max(map(abs, moved)) > 1:
+    print("the camera moved: place the marks again")
+```
+
+- On 774 made-up pairs cut from 81 photos, with moving objects on up to 30% of the picture, noise and other light, it
+  noticed every move of 2 to 100 pixels, and never took a still camera for a moved one. Moves up to 40 pixels were
+  measured to within 1 pixel. Not tried on a real camera that was knocked.
+- None also means that the camera turned or zoomed, or that there is too little to see, such as a plain wall or a clear
+  sky. A turn of 0.1 degrees or a zoom of 0.2% is not noticed. If clouds fill the picture, or the only thing to see
+  on a plain wall is one moving object, the answer can be wrong.
 - The camera must stand still and the ground must be flat. On a sloping road, speeds came out up to 9 km/h too low.
 - These are estimates, not evidence against a driver. In tests on KITTI, the median error was 1.3 km/h within 20 m and
   1.8 km/h at 20 to 40 m. Beyond 40 m speeds were not reliable. One car that was hidden again and again came out at 76

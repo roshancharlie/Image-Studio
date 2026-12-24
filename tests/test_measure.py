@@ -1,6 +1,10 @@
+from pathlib import Path
+
 import numpy as np
 import pytest
+from PIL import Image
 
+import image_studio as ims
 from image_studio.detect import Detections
 from image_studio.measure import area, calibrate, speed
 
@@ -122,3 +126,36 @@ def test_area_mistakes_are_explained():
         area([(0, 0), (1, 1)])
     with pytest.raises(ValueError, match="bool or uint8"):
         area(np.ones((5, 5)))
+
+
+@pytest.fixture
+def scene():
+    """The demo photo, large enough to move a 960x540 view over it."""
+    return ims.load(Path(__file__).with_name("demo.jpg")).convert("RGB").resize((1100, 700), Image.Resampling.BICUBIC)
+
+
+def view(scene, x, y):
+    return scene.crop((x, y, x + 960, y + 540))
+
+
+def test_camera_shift_finds_how_far_the_picture_moved(scene):
+    before = view(scene, 60, 60)
+    after = view(scene, 73, 53)
+    after.paste((200, 30, 30), (300, 200, 520, 380))  # a passing car, and less light
+    assert ims.camera_shift(before, after.point(lambda value: value * 0.8)) == pytest.approx((-13, 7), abs=0.5)
+    assert ims.camera_shift(before, before) == pytest.approx((0, 0), abs=0.05)
+
+
+def test_camera_shift_says_when_it_cannot_tell(scene):
+    before = view(scene, 60, 60)
+    plain = Image.new("RGB", (960, 540), "gray")
+    assert ims.camera_shift(plain, plain) is None
+    assert ims.camera_shift(before, before.transpose(Image.Transpose.ROTATE_180)) is None
+    assert ims.camera_shift(before.crop((0, 0, 60, 60)), before.crop((0, 0, 60, 60))) is None
+    with pytest.raises(ValueError, match="same size"):
+        ims.camera_shift(before, scene)
+
+
+def test_camera_shift_of_a_low_picture_moved_by_half_of_its_height():
+    pixels = np.random.default_rng(0).integers(0, 256, (66, 300, 3), np.uint8)
+    assert ims.camera_shift(Image.fromarray(pixels), Image.fromarray(np.roll(pixels, -33, axis=0))) is None

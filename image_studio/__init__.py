@@ -12,7 +12,7 @@ from .identify import match_face, same_person
 from .image import load
 from .inpaint import erase
 from .labels import read_coco, read_yolo, write_coco, write_yolo
-from .measure import Speed, area, calibrate, speed
+from .measure import Speed, area, calibrate, camera_shift, speed
 from .moderate import Moderation, moderate
 from .ocr import Text, read_text
 from .quality import Exposure, check_folder, exposure, find_duplicates, sharpness
@@ -22,10 +22,10 @@ from .video import read_video, write_video
 
 __all__ = [
     "Crossing", "Crossings", "Detections", "Exposure", "Moderation", "Scene", "Score", "Speed", "Text", "adjust",
-    "annotate", "area", "blur", "blur_video", "calibrate", "check_folder", "check_labels", "classify", "compare",
-    "count_crossings", "crossings", "detect", "detect_faces", "detect_plates", "draw", "encode", "erase", "exposure",
-    "find", "find_duplicates", "heatmap", "in_zone", "load", "make_ad", "match_face", "moderate", "paths", "read_coco",
-    "read_text", "read_video", "read_yolo", "reframe", "remove_background", "same_person", "save", "scenes", "segment",
-    "sharpness", "speed", "split", "time_in_zone", "to_review", "track", "trim", "upscale", "watermark", "write_coco",
-    "write_video", "write_yolo",
+    "annotate", "area", "blur", "blur_video", "calibrate", "camera_shift", "check_folder", "check_labels",
+    "classify", "compare", "count_crossings", "crossings", "detect", "detect_faces", "detect_plates", "draw",
+    "encode", "erase", "exposure", "find", "find_duplicates", "heatmap", "in_zone", "load", "make_ad", "match_face",
+    "moderate", "paths", "read_coco", "read_text", "read_video", "read_yolo", "reframe", "remove_background",
+    "same_person", "save", "scenes", "segment", "sharpness", "speed", "split", "time_in_zone", "to_review", "track",
+    "trim", "upscale", "watermark", "write_coco", "write_video", "write_yolo",
 ]
