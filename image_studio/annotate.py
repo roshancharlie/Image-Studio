@@ -87,7 +87,10 @@ def compare(
 def split(
     labels: dict[str, Detections], folder: str | PathLike, shares: Sequence[float] = (0.8, 0.1, 0.1), seed: int = 0
 ) -> dict[str, dict[str, Detections]]:
-    """Divide the labels at random into {"train": ..., "val": ..., "test": ...}, the same way every time.
+    """Divide the labels into {"train": ..., "val": ..., "test": ...}, at random but the same way every time.
+
+    Each part gets about its share of the images, and of the boxes of each class, the rarest classes first.
+    Not every class can come out exactly, such as one that only a few images have.
 
     Copies of an image, even resized, recompressed, mirrored or turned, stay together, so that a model is not tested on
     what it has seen.
@@ -105,13 +108,30 @@ def split(
 
     groups = [np.flatnonzero(group == number) for number in np.unique(group)]
     random.Random(seed).shuffle(groups)
-    parts = {"train": [], "val": [], "test": []}
-    missing = dict(zip(parts, np.multiply(shares, len(names))))
-    for members in sorted(groups, key=len, reverse=True):  # large groups first, while there is room for them
-        part = max(missing, key=missing.get)
-        parts[part] += [names[i] for i in members]
-        missing[part] -= len(members)
-    return {part: {name: labels[name] for name in sorted(chosen)} for part, chosen in parts.items()}
+
+    column = {label: i for i, label in enumerate(sorted({x for found in labels.values() for x in found.labels}))}
+    boxes = np.zeros((len(groups), len(column)))  # of each class in each group
+    for row, members in zip(boxes, groups):
+        for i in members:
+            for label in labels[names[i]].labels:
+                row[column[label]] += 1
+    total = boxes.sum(axis=0)
+    rarest = [min(np.flatnonzero(row), key=total.__getitem__, default=None) for row in boxes]
+    # The rarest class first, as it can come out even in the fewest ways; then large groups, while there is room.
+    order = sorted(range(len(groups)), key=lambda g: (
+        (np.inf, 0) if rarest[g] is None else (total[rarest[g]], rarest[g]), -len(groups[g])))
+
+    parts = [], [], []
+    images, wanted = np.multiply(shares, len(names)), np.outer(shares, total)  # what each part still misses
+    for g in order:
+        members, rare = groups[g], rarest[g]
+        room = [p for p in range(3) if images[p] >= len(members) - 0.5] or [int(images.argmax())]
+        part = max(room, key=lambda p: (0 if rare is None else wanted[p, rare], images[p]))
+        parts[part].extend(names[i] for i in members)
+        images[part] -= len(members)
+        wanted[part] -= boxes[g]
+    named = zip(("train", "val", "test"), parts)
+    return {part: {name: labels[name] for name in sorted(chosen)} for part, chosen in named}
 
 
 def draw(

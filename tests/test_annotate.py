@@ -106,6 +106,22 @@ def test_split_is_repeatable_complete_and_keeps_copies_together(tmp_path):
     assert ims.split(labels, tmp_path, (0.6, 0.2, 0.2), seed=99) != parts
 
 
+def test_split_balances_classes_from_the_rarest(monkeypatch):
+    names = [f"{i:03}" for i in range(100)]
+    prints = dict(zip(names, np.random.default_rng(0).choice([-1.0, 1.0], (100, 8, 64))))
+    module = importlib.import_module("image_studio.annotate")
+    monkeypatch.setattr(module, "fingerprints", lambda path: prints[path.name])
+    wanted = {"fox": range(0, 100, 10), "owl": range(5, 100, 5)}  # 10 and 19 images, 9 of them with both
+    labels = {name: ims.Detections(np.zeros((0, 4)), np.zeros(0), [c for c, have in wanted.items() if i in have])
+              for i, name in enumerate(names)}
+    for seed in range(20):
+        parts = ims.split(labels, "", seed=seed)
+        assert [len(part) for part in parts.values()] == [80, 10, 10]
+        for label, most in (("fox", [8, 1, 1]), ("owl", [15, 2, 2])):
+            got = [sum(label in found.labels for found in part.values()) for part in parts.values()]
+            assert np.abs(np.subtract(got, most)).max() <= 1, (seed, label, got)
+
+
 def test_split_follows_chains_of_copies(monkeypatch):
     """b is close to a and to c, but a and c are not close to each other."""
     bits = {"a": 0, "c": 10, "b": 5, "other": 64}

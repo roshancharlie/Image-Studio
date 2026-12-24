@@ -93,8 +93,13 @@ a COCO file, because `read_coco` leaves those boxes out. Classes must have the s
 
 `ims.split(labels, folder, shares=(0.8, 0.1, 0.1), seed=0) -> {"train", "val", "test"}`
 Divides the labels at random, the same way every time. Copies of an image, even resized, recompressed, mirrored or
-turned, stay together. Cropped copies, and different frames of one video, do not. Classes are not balanced. With fewer
-than about 10 images, "val" or "test" can stay empty.
+turned, stay together. Cropped copies, and different frames of one video, do not. With fewer than about 10 images,
+"val" or "test" can stay empty.
+
+Each part also gets about its share of the boxes of each class. The rarest classes are placed first. A class that only a
+few images have cannot come out exactly: with shares of 0.8, 0.1 and 0.1, a class in one or two images is only in
+"train". The split depends on the labels, so finish correcting them first. Until 2026-12 classes were not balanced, so
+the same seed now gives another split of labelled images.
 
 ```python
 parts = ims.split(labels, "photos", shares=(0.8, 0.1, 0.1))
