@@ -235,9 +235,10 @@ pixels. These are numbers, not a verdict: a night scene is dark on purpose.
 ims.exposure("photo.jpg")                  # Exposure(brightness=0.44, dark=0.0, bright=0.04)
 ```
 
-`ims.find_duplicates(images, max_distance=6) -> list[list[int]]`
+`ims.find_duplicates(images, max_distance=6, turned=False) -> list[list[int]]`
 Groups the positions of images that look the same, also after resizing, recompression and small colour changes.
-Mirrored, rotated and cropped copies are not matched. `max_distance` is how many of 64 fingerprint bits may differ.
+`turned=True` also finds copies that are mirrored, upside down or on their side. Cropped copies are not matched.
+`max_distance` is how many of 64 fingerprint bits may differ.
 
 ```python
 ims.find_duplicates(["a.jpg", "b.jpg", "c.jpg"])    # [[0, 1]]

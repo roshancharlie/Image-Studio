@@ -51,13 +51,15 @@ def exposure(image: ImageInput) -> Exposure:
     return Exposure(float(pixels.mean() / 255), float((pixels <= 5).mean()), float((pixels >= 250).mean()))
 
 
-def find_duplicates(images: Sequence[ImageInput], max_distance: int = _SAME) -> list[list[int]]:
+def find_duplicates(
+    images: Sequence[ImageInput], max_distance: int = _SAME, turned: bool = False
+) -> list[list[int]]:
     """Group the positions of images that look the same, even when resized or recompressed.
 
-    `max_distance` is how many of 64 fingerprint bits may differ. Mirrored, rotated and cropped copies are
-    not matched.
+    `max_distance` is how many of 64 fingerprint bits may differ. `turned=True` also finds copies that are mirrored,
+    upside down or on their side. Cropped copies are not matched.
     """
-    return _groups(np.array([fingerprint(image) for image in images]), max_distance)
+    return _groups(np.array([fingerprints(image)[:8 if turned else 1] for image in images]), max_distance)
 
 
 def check_folder(folder: str | PathLike) -> dict[str, list[str]]:
@@ -85,7 +87,7 @@ def _copies(sizes: Sequence[int], prints: Sequence[np.ndarray | None]) -> list[t
     """The position of each copy, with that of the largest photo that looks the same."""
     readable = [i for i, size in enumerate(sizes) if size]
     pairs = []
-    for group in _groups(np.array([prints[i] for i in readable]), _SAME):
+    for group in _groups(np.array([prints[i][:1] for i in readable]), _SAME):
         same = [readable[i] for i in group]
         best = max(same, key=sizes.__getitem__)
         pairs += [(i, best) for i in same if i != best]
@@ -93,7 +95,7 @@ def _copies(sizes: Sequence[int], prints: Sequence[np.ndarray | None]) -> list[t
 
 
 def _look(path: Path) -> tuple[list[str], int, np.ndarray | None]:
-    """The problems one photo has by itself, its number of pixels (0 when it cannot be read) and its fingerprint."""
+    """The problems one photo has by itself, its number of pixels (0 when it cannot be read) and its fingerprints."""
     try:
         gray = _gray(path)
     except Exception as error:  # a damaged photo can raise almost anything
@@ -109,7 +111,7 @@ def _look(path: Path) -> tuple[list[str], int, np.ndarray | None]:
         "bright": bright,
         "narrow": max(width, height) > _NARROW * min(width, height),
     }
-    return [problem for problem, present in problems.items() if present], width * height, fingerprint(gray)
+    return [problem for problem, present in problems.items() if present], width * height, fingerprints(gray)
 
 
 def _groups(prints: np.ndarray, max_distance: int) -> list[list[int]]:
@@ -120,19 +122,33 @@ def _groups(prints: np.ndarray, max_distance: int) -> list[list[int]]:
     for i in range(len(prints)):
         if grouped[i]:
             continue
-        near = ((prints != prints[i]).sum(axis=1) <= max_distance) & ~grouped
+        near = alike(prints, i, max_distance) & ~grouped
         grouped |= near
         if near.sum() > 1:
             groups.append(np.flatnonzero(near).tolist())
     return groups
 
 
+def alike(prints: np.ndarray, i: int, max_distance: int = _SAME) -> np.ndarray:
+    """Which images look like image `i` in any of its positions. `prints` holds the `fingerprints` of each."""
+    # Each equal bit adds 1 to the product and each different one takes 1 away. Much faster than comparing them.
+    return (prints[:, 0] @ prints[i].T >= 64 - 2 * max_distance).any(axis=1)
+
+
 def _gray(image: ImageInput) -> Image.Image:
     return flatten(to_rgb(load(image))).convert("L")
 
 
-def fingerprint(image: ImageInput) -> np.ndarray:
-    """64 bits: which coarse frequencies are above the median (a perceptual hash)."""
+def fingerprints(image: ImageInput) -> np.ndarray:
+    """64 bits, as 1 or -1, for each way to turn and mirror the image, first as it is (a perceptual hash).
+
+    A bit says whether a coarse frequency is above the median. Mirroring only changes the sign of every second
+    frequency, and swapping the sides swaps the two directions.
+    """
     pixels = np.asarray(_gray(image).resize((32, 32), Image.Resampling.LANCZOS), np.float64)
-    frequencies = (_DCT @ pixels @ _DCT.T).ravel()
-    return frequencies > np.median(frequencies)
+    upright = _DCT @ pixels @ _DCT.T
+    mirror = (-1) ** np.arange(8)
+    turned = [side * down * across for side in (upright, upright.T) for down in (1, mirror[:, None])
+              for across in (1, mirror)]
+    frequencies = np.reshape(turned, (8, 64))
+    return np.where(frequencies > np.median(frequencies, axis=1, keepdims=True), 1, -1).astype(np.float32)

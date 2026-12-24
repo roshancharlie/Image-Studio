@@ -35,7 +35,16 @@ def test_find_duplicates():
     copy = ims.encode(photo.resize((photo.width // 2, photo.height // 2)), "jpeg", quality=20)
     mirrored = photo.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
     assert ims.find_duplicates([mirrored, photo, Image.new("RGB", (9, 9)), copy, mirrored]) == [[0, 4], [1, 3]]
-    assert ims.find_duplicates([]) == []
+    assert ims.find_duplicates([]) == [] == ims.find_duplicates([], turned=True)
+
+
+@pytest.mark.parametrize("turn", Image.Transpose)
+def test_find_duplicates_that_are_turned(turn):
+    photo = ims.load(PHOTO)
+    copy = ims.encode(photo.transpose(turn).resize((300, 200)), "jpeg", quality=30)
+    images = [photo, Image.new("RGB", (9, 9)), copy]
+    assert ims.find_duplicates(images, turned=True) == [[0, 2]]
+    assert ims.find_duplicates(images) == []
 
 
 def test_check_folder(tmp_path):

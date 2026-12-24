@@ -82,9 +82,9 @@ The result is only as good as the truth: an object nobody labelled makes a right
 a COCO file, because `read_coco` leaves those boxes out. Classes must have the same names in both.
 
 `ims.split(labels, folder, shares=(0.8, 0.1, 0.1), seed=0) -> {"train", "val", "test"}`
-Divides the labels at random, the same way every time. Copies of an image, even resized or recompressed, stay together.
-Cropped or mirrored copies, and different frames of one video, do not. Classes are not balanced. With fewer than about
-10 images, "val" or "test" can stay empty.
+Divides the labels at random, the same way every time. Copies of an image, even resized, recompressed, mirrored or
+turned, stay together. Cropped copies, and different frames of one video, do not. Classes are not balanced. With fewer
+than about 10 images, "val" or "test" can stay empty.
 
 ```python
 parts = ims.split(labels, "photos", shares=(0.8, 0.1, 0.1))

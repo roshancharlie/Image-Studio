@@ -94,7 +94,7 @@ def test_split_is_repeatable_complete_and_keeps_copies_together(tmp_path):
     for i in range(20):
         noise(i).save(tmp_path / f"{i}.png")
         if i < 5:
-            noise(i).resize((50, 50)).save(tmp_path / f"copy{i}.jpg")
+            noise(i).resize((50, 50)).transpose(Image.Transpose(i)).save(tmp_path / f"copy{i}.jpg")
     labels = {path.name: NOTHING for path in tmp_path.iterdir()}
     for seed in range(5):
         parts = ims.split(labels, tmp_path, (0.6, 0.2, 0.2), seed)
@@ -108,9 +108,10 @@ def test_split_is_repeatable_complete_and_keeps_copies_together(tmp_path):
 
 def test_split_follows_chains_of_copies(monkeypatch):
     """b is close to a and to c, but a and c are not close to each other."""
-    prints = {name: np.arange(64) < bits for name, bits in (("a", 0), ("c", 10), ("b", 5), ("other", 64))}
+    bits = {"a": 0, "c": 10, "b": 5, "other": 64}
+    prints = {name: np.where(np.arange(64) < count, 1, -1) for name, count in bits.items()}
     module = importlib.import_module("image_studio.annotate")
-    monkeypatch.setattr(module, "fingerprint", lambda path: prints[path.name])
+    monkeypatch.setattr(module, "fingerprints", lambda path: prints[path.name][None])
     for seed in range(5):
         parts = ims.split(dict.fromkeys(prints, NOTHING), "", (0.75, 0.25, 0), seed)
         assert [list(names) for names in parts.values()] == [["a", "b", "c"], ["other"], []]

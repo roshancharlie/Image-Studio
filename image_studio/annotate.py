@@ -14,12 +14,9 @@ from PIL import Image, ImageDraw, ImageFont
 from .count import _checked
 from .detect import Detections, detect, shared_area
 from .image import ImageInput, image_names, load, to_rgb
-from .quality import fingerprint
+from .quality import alike, fingerprints
 
 log = logging.getLogger(__name__)
-
-# Up to this many of 64 fingerprint bits may differ between copies of an image, as in `find_duplicates`.
-_COPY = 6
 
 
 class Score(NamedTuple):
@@ -92,16 +89,17 @@ def split(
 ) -> dict[str, dict[str, Detections]]:
     """Divide the labels at random into {"train": ..., "val": ..., "test": ...}, the same way every time.
 
-    Copies of an image, even resized or recompressed, stay together, so that a model is not tested on what it has seen.
+    Copies of an image, even resized, recompressed, mirrored or turned, stay together, so that a model is not tested on
+    what it has seen.
     """
     if len(shares) != 3 or min(shares) < 0 or abs(sum(shares) - 1) > 1e-6:
         raise ValueError(f"shares must be three numbers that add up to 1, not {shares!r}")
     names = sorted(labels)
-    prints = np.array([fingerprint(Path(folder, name)) for name in names])
+    prints = np.array([fingerprints(Path(folder, name)) for name in names])
     group = np.arange(len(names))
     # shortcut: compares every pair, add an index above about 50,000 images
     for i in range(len(names)):  # if b is a copy of a, and c of b, all three belong together
-        near = group[(prints != prints[i]).sum(axis=1) <= _COPY]
+        near = group[alike(prints, i)]
         if near.min() != near.max():
             group[np.isin(group, near)] = near.min()
 
