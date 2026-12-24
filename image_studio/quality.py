@@ -144,7 +144,7 @@ def _look(path: Path) -> tuple[list[str], int, np.ndarray | None]:
     """The problems one photo has by itself, its number of pixels (0 when it cannot be read) and its fingerprints."""
     try:
         gray = _gray(path)
-    except Exception as error:  # a damaged photo can raise almost anything
+    except Exception as error:  # noqa: BLE001 - a damaged photo can raise almost anything
         return [f"unreadable: {error}"], 0, None
     width, height = gray.size
     gray.thumbnail((1024, 1024))

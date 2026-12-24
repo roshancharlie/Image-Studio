@@ -16,7 +16,7 @@ dependencies = ["numpy", "pillow"]
 cpu = ["onnxruntime"]
 gpu = ["onnxruntime-gpu[cuda,cudnn]"]  # CUDA 13 and cuDNN 9 come as pip wheels: no CUDA install needed
 video = ["av>=17.1"]
-dev = ["pytest", "av>=17.1"]
+dev = ["pytest", "av>=17.1", "pre-commit"]
 
 [project.scripts]
 image-studio = "image_studio.cli:main"
@@ -29,3 +29,10 @@ image_studio = ["assets/*.txt"]
 
 [tool.ruff]
 line-length = 120
+extend-exclude = ["*.md"]  # the examples in the docs are laid out by hand
+
+[tool.ruff.lint]
+extend-select = ["C901"]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 12

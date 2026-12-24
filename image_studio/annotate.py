@@ -64,7 +64,7 @@ def check_labels(labels: dict[str, Detections], folder: str | PathLike) -> dict[
         except FileNotFoundError:
             problems[name] = ["missing"]
             continue
-        except Exception as error:  # a damaged photo can raise almost anything
+        except Exception as error:  # noqa: BLE001 - a damaged photo can raise almost anything
             problems[name] = [f"unreadable: {error}"]
             continue
         boxes, bad = found.boxes, []

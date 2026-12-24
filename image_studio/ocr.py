@@ -2,7 +2,7 @@
 
 import math
 from dataclasses import dataclass
-from functools import lru_cache
+from functools import cache
 from importlib.resources import files
 
 import numpy as np
@@ -224,7 +224,7 @@ def _crop(photo: Image.Image, box: np.ndarray) -> Image.Image:
     return line.transpose(Image.Transpose.ROTATE_90) if height >= 1.5 * width else line
 
 
-@lru_cache(maxsize=None)
+@cache
 def _characters(name: str) -> list[str]:
     """The recognizer's outputs: number 0 means "no letter here", the last one is a space."""
     return ["", *files(__package__).joinpath("assets", name).read_text("utf-8").split("\n")[:-1], " "]

@@ -83,7 +83,7 @@ def test_colour_profile_is_applied_before_it_is_dropped():
 def test_failed_save_keeps_the_existing_file(tmp_path):
     path = tmp_path / "photo.webp"
     path.write_bytes(b"original")
-    with pytest.raises(Exception):
+    with pytest.raises(ValueError):
         ims.save(Image.new("RGB", (20000, 1)), path)  # WebP allows 16383 pixels
     assert path.read_bytes() == b"original"
     with pytest.raises(ValueError, match="extension"):

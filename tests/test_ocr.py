@@ -186,7 +186,7 @@ def test_regions_joins_diagonal_neighbours_only():
 def test_smallest_rectangle_follows_a_slanted_line():
     angle = np.radians(20)
     along, across = np.array([np.cos(angle), np.sin(angle)]), np.array([-np.sin(angle), np.cos(angle)])
-    points = np.array([10 + a * along + b * across for a in range(0, 100) for b in range(0, 10)])
+    points = np.array([10 + a * along + b * across for a in range(100) for b in range(10)])
     box = ocr._smallest_rectangle(points)
     sides = np.linalg.norm(box - np.roll(box, -1, axis=0), axis=1)
     assert sorted(sides.round(1).tolist()) == [9.0, 9.0, 99.0, 99.0]

@@ -12,7 +12,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from functools import lru_cache
+from functools import cache
 from http.client import HTTPException
 from pathlib import Path
 
@@ -299,7 +299,7 @@ def _hugging_face_token() -> str | None:
         return None
 
 
-@lru_cache(maxsize=None)
+@cache
 def session(name: str, device: str = "auto"):
     """Load a model once per process: on the GPU when it can be used ("auto"), or on the CPU ("cpu")."""
     try:
@@ -324,7 +324,7 @@ def session(name: str, device: str = "auto"):
     return net
 
 
-@lru_cache(maxsize=None)
+@cache
 def _share_gpu_memory(onnxruntime) -> bool:
     """Start CUDA with one memory pool for all models (each kept its own, and 8 GB ran out); False if CUDA fails."""
     onnxruntime.preload_dlls()  # the pip CUDA and cuDNN wheels are not on the DLL path; without it: CPU
@@ -343,7 +343,7 @@ def _share_gpu_memory(onnxruntime) -> bool:
         return False
 
 
-@lru_cache(maxsize=None)
+@cache
 def _explain_unused_gpu(gpu_runtime: bool) -> None:
     """Say once, with the fix, why an NVIDIA card in this computer is not used."""
     if not _nvidia_gpu():

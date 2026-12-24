@@ -3,7 +3,7 @@
 import re
 import unicodedata
 from collections.abc import Sequence
-from functools import lru_cache
+from functools import cache
 
 import numpy as np
 from PIL import Image
@@ -64,7 +64,7 @@ def _fit(photo: Image.Image) -> tuple[np.ndarray, np.ndarray]:
     return pixels, seen
 
 
-@lru_cache(maxsize=None)
+@cache
 def _vocabulary() -> dict[str, int]:
     return {piece: i for i, piece in enumerate(fetch("grounding-dino-words").read_text("utf-8").split("\n"))}
 

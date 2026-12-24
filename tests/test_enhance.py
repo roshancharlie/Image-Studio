@@ -1,3 +1,4 @@
+import itertools
 from types import SimpleNamespace
 
 import numpy as np
@@ -40,7 +41,7 @@ def test_tiles_overlap_enough_and_end_at_the_edge():
     assert enhance._starts(512, 512) == [0]
     assert enhance._starts(1200, 512) == [0, 480, 688]
     starts = enhance._starts(5000, 256)
-    assert starts[-1] == 5000 - 256 and all(b - a <= 256 - enhance._OVERLAP for a, b in zip(starts, starts[1:]))
+    assert starts[-1] == 5000 - 256 and all(b - a <= 256 - enhance._OVERLAP for a, b in itertools.pairwise(starts))
 
 
 def test_fade_drops_shared_edges_only():

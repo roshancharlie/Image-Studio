@@ -248,7 +248,7 @@ def _each(
             save(result, target, **saving)
         except ImportError:
             raise  # nothing will work without the missing package
-        except Exception as error:  # a damaged photo can raise almost anything
+        except Exception as error:  # noqa: BLE001 - a damaged photo can raise almost anything
             print(f"{source}: FAILED, nothing saved: {error}", file=sys.stderr)
             failed += 1
         else:

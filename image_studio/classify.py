@@ -1,5 +1,6 @@
 """Score labels the caller writes against an image: CLIP ViT-B/32 (light) or SigLIP 2 base (heavy)."""
 
+import itertools
 import json
 import re
 import unicodedata
@@ -155,7 +156,7 @@ def _gemma_ids(text: str) -> list[int]:
 def _merge(parts: list[str], ranks: dict[tuple[str, str], int]) -> list[str]:
     """Join the neighbours whose pair was learned first, until no learned pair is left."""
     while len(parts) > 1:
-        rank, i = min((ranks.get(pair, len(ranks)), i) for i, pair in enumerate(zip(parts, parts[1:])))
+        rank, i = min((ranks.get(pair, len(ranks)), i) for i, pair in enumerate(itertools.pairwise(parts)))
         if rank == len(ranks):
             break
         parts[i : i + 2] = [parts[i] + parts[i + 1]]

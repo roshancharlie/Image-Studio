@@ -16,7 +16,6 @@ import image_studio as ims
 from image_studio import background, models
 from image_studio.image import load
 
-
 SUBJECT = {"light": 1, "heavy": 20}  # ISNet returns probabilities, BiRefNet returns logits
 NOTHING = {"light": 0, "heavy": -20}
 
