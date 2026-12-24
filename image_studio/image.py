@@ -59,7 +59,8 @@ def upright_size(path: str | PathLike) -> tuple[int, int]:
     """The same as `load(path).size`, without decoding the pixels."""
     with _open(path) as image:
         turned = image.getexif().get(ExifTags.Base.Orientation) in (5, 6, 7, 8)
-        return image.size[::-1] if turned else image.size
+        # Pillow gives the size of a TIFF turned already.
+        return image.size[::-1] if turned and image.format != "TIFF" else image.size
 
 
 def to_rgb(image: Image.Image) -> Image.Image:

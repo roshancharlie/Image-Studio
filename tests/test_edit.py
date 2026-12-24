@@ -196,3 +196,13 @@ def test_huge_pictures_are_refused_from_the_header_and_large_ones_are_not(tmp_pa
         ims.load(header_only(30_000, 30_000))
     for size in ((15_754, 1382), (12_000, 7000)):  # a wide panorama and an 84-megapixel photo
         assert upright_size(header_only(*size)) == size
+
+
+@pytest.mark.parametrize("extension", ["jpg", "png", "webp", "tif"])
+@pytest.mark.parametrize("orientation", [1, 3, 6, 8])
+def test_upright_size_is_the_size_that_load_gives(tmp_path, extension, orientation):
+    path = tmp_path / f"photo.{extension}"
+    exif = Image.Exif()
+    exif[274] = orientation
+    Image.new("RGB", (64, 32)).save(path, exif=exif)
+    assert upright_size(path) == ims.load(path).size
