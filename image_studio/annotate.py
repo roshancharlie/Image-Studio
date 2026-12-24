@@ -3,6 +3,7 @@ import colorsys
 import logging
 import random
 import zlib
+from collections import Counter
 from collections.abc import Sequence
 from os import PathLike
 from pathlib import Path
@@ -137,23 +138,10 @@ def split(
     if len(shares) != 3 or min(shares) < 0 or abs(sum(shares) - 1) > 1e-6:
         raise ValueError(f"shares must be three numbers that add up to 1, not {shares!r}")
     names = sorted(labels)
-    prints = np.array([fingerprints(Path(folder, name)) for name in names])
-    group = np.arange(len(names))
-    # shortcut: compares every pair, add an index above about 50,000 images
-    for i in range(len(names)):  # if b is a copy of a, and c of b, all three belong together
-        near = group[alike(prints, i)]
-        if near.min() != near.max():
-            group[np.isin(group, near)] = near.min()
-
-    groups = [np.flatnonzero(group == number) for number in np.unique(group)]
+    groups = _copies_together([Path(folder, name) for name in names])
     random.Random(seed).shuffle(groups)
 
-    column = {label: i for i, label in enumerate(sorted({x for found in labels.values() for x in found.labels}))}
-    boxes = np.zeros((len(groups), len(column)))  # of each class in each group
-    for row, members in zip(boxes, groups):
-        for i in members:
-            for label in labels[names[i]].labels:
-                row[column[label]] += 1
+    boxes = _boxes_of_each_class([[labels[names[i]] for i in members] for members in groups])
     total = boxes.sum(axis=0)
     rarest = [min(np.flatnonzero(row), key=total.__getitem__, default=None) for row in boxes]
     # The rarest class first, as it can come out even in the fewest ways; then large groups, while there is room.
@@ -171,6 +159,25 @@ def split(
         wanted[part] -= boxes[g]
     named = zip(("train", "val", "test"), parts)
     return {part: {name: labels[name] for name in sorted(chosen)} for part, chosen in named}
+
+
+def _boxes_of_each_class(groups: list[list[Detections]]) -> np.ndarray:
+    """How many boxes each group has of each class: a row for each group, a column for each class."""
+    counts = [Counter(label for found in group for label in found.labels) for group in groups]
+    classes = sorted(set().union(*counts))
+    return np.array([[count[label] for label in classes] for count in counts], float).reshape(len(groups), len(classes))
+
+
+def _copies_together(paths: list[Path]) -> list[np.ndarray]:
+    """The positions of the images, in groups that hold an image and all its copies."""
+    prints = np.array([fingerprints(path) for path in paths])
+    group = np.arange(len(paths))
+    # shortcut: compares every pair, add an index above about 50,000 images
+    for i in range(len(paths)):  # if b is a copy of a, and c of b, all three belong together
+        near = group[alike(prints, i)]
+        if near.min() != near.max():
+            group[np.isin(group, near)] = near.min()
+    return [np.flatnonzero(group == number) for number in np.unique(group)]
 
 
 def draw(
